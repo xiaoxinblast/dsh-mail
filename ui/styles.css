@@ -541,10 +541,12 @@
 .dm-app .dsh-mail .dm-rail{background:linear-gradient(180deg,color-mix(in srgb,var(--dm-brand) 5%,var(--dm-bg)),var(--dm-soft));border-right:1px solid var(--dm-border)}
 .dm-app .dm-rail button[aria-current=page]{background:var(--dm-selected);color:var(--dm-blue);box-shadow:inset 3px 0 var(--dm-brand)}
 .dm-app .dsh-mail .dm-message-row{padding-block:var(--dm-row-space);border-bottom-color:color-mix(in srgb,var(--dm-border) 65%,transparent)}
-.dm-app .dsh-mail .dm-message h3{font-size:var(--dm-ui-size);font-weight:550;line-height:1.55}
-.dm-app .dsh-mail .dm-message-top strong{font-size:calc(var(--dm-ui-size) - 1px)}
+.dm-app .dsh-mail .dm-message h3{font-size:var(--dm-ui-size);font-weight:500;line-height:1.55;color:color-mix(in srgb,var(--dsw-alias-label-primary) 74%,var(--dm-bg))}
+.dm-app .dsh-mail .dm-message-top strong{font-size:calc(var(--dm-ui-size) - 1px);font-weight:550;color:color-mix(in srgb,var(--dsw-alias-label-primary) 78%,var(--dm-bg))}
 .dm-app .dsh-mail .dm-message p{font-size:calc(var(--dm-ui-size) - 2px);line-height:1.6}
-.dm-app .dsh-mail .dm-message-row.unread h3{font-weight:700}
+/* 未读行用更粗更深的字显示，点击变已读后立即恢复常规字重与颜色，未读圆点随之消失。 */
+.dm-app .dsh-mail .dm-message-row.unread .dm-message-top strong,.dm-app .dsh-mail .dm-message-row.unread h3{font-weight:750;color:var(--dsw-alias-label-primary)}
+.dm-app .dsh-mail .dm-message-row.unread .dm-message p{color:color-mix(in srgb,var(--dsw-alias-label-primary) 84%,var(--dm-muted))}
 .dm-app .dsh-mail .dm-message-row.selected{background:var(--dm-selected);box-shadow:inset 3px 0 var(--dm-brand)}
 .dm-app .dm-message-list[data-avatars=false] .dm-sender-avatar{display:none}
 .dm-app .dm-message-list[data-snippet="0"] .dm-message p{display:none}

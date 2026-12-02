@@ -100,3 +100,49 @@ test("only unread mail in an available inbox can enter a batch, and folder-only 
   assert.deepEqual(next.changes.notifications, []);
   assert.equal(service.addNotification("new-mail", "late", { accountId: "a", messageIds: ["m0"] }), null);
 });
+test("the same mail is announced only once, even when a later sync re-imports its Message-ID", async (t) => {
+  const sent = [], directory = await mkdtemp(join(tmpdir(), "mail-announce-"));
+  const service = new MailService({ directory, notify: async (notice) => sent.push(notice), transport: { close: async () => {} } }); t.after(() => service.close());
+  service.store.put("accounts", { id: "a", name: "A", email: "me@example.invalid", enabled: true });
+  service.store.put("folders", { id: "a-inbox", accountId: "a", path: "INBOX", role: "\Inbox" });
+  service.transport.folders = async () => [{ path: "INBOX", name: "INBOX", selectable: true }];
+  let messages = [], gap = false;
+  service.transport.scan = async (account, folder, known, batch) => {
+    if (gap) return { uids: [], uidValidity: "1" };
+    const list = messages.map(([uid, messageId]) => ({ accountId: account.id, folderId: folder.id, uid, uidValidity: "1", messageId, subject: `邮件 ${uid}`, text: "body", flags: [], attachments: [], bodyLoaded: true }));
+    await batch(list); return { uids: list.map((message) => message.uid), uidValidity: "1" };
+  };
+  await service.syncAccount(service.account("a"));
+  messages = [[1, "<one@example.invalid>"]];
+  await service.syncAccount(service.account("a")); await Promise.all(service.notificationWork);
+  assert.equal(sent.length, 1); assert.match(sent[0].title, /未读邮件 · 1 封/);
+  // UID 抖动导致这一轮扫描没有返回邮件，本地行被同步删除，下一轮又被当成新邮件导入。
+  gap = true; await service.syncAccount(service.account("a"));
+  gap = false; await service.syncAccount(service.account("a")); await Promise.all(service.notificationWork);
+  assert.equal(sent.length, 1);
+  messages = [[1, "<one@example.invalid>"], [2, "<two@example.invalid>"]];
+  await service.syncAccount(service.account("a")); await Promise.all(service.notificationWork);
+  assert.equal(sent.length, 2); assert.match(sent[1].title, /未读邮件 · 1 封/); assert.ok(sent[1].data.messageIds.every((id) => service.message(id)));
+});
+test("announcement dedupe persists across a service restart", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "mail-announce-restart-"));
+  let service = new MailService({ directory, transport: { close: async () => {} } });
+  t.after(() => service.stopped ? undefined : service.close());
+  service.store.put("accounts", { id: "a", local: true, enabled: true });
+  service.store.put("folders", { id: "a-inbox", accountId: "a", path: "INBOX", role: "\Inbox" });
+  const message = service.store.upsertMessage({ accountId: "a", folderId: "a-inbox", uidValidity: "1", uid: 1, messageId: "<keep@example.invalid>", subject: "只提醒一次", text: "body", flags: [], attachments: [], bodyLoaded: true });
+  assert.ok(service.addNotification("new-mail", "第一次", { accountId: "a", messageIds: [message.id] }));
+  await service.close();
+  service = new MailService({ directory, transport: { close: async () => {} } });
+  assert.equal(service.addNotification("new-mail", "第二次", { accountId: "a", messageIds: [message.id] }), null);
+  const copy = service.store.upsertMessage({ accountId: "a", folderId: "a-inbox", uidValidity: "1", uid: 2, messageId: "<keep@example.invalid>", subject: "只提醒一次", text: "body", flags: [], attachments: [], bodyLoaded: true });
+  assert.equal(service.addNotification("new-mail", "第三次", { accountId: "a", messageIds: [copy.id] }), null);
+});
+test("opening a mail clears its reminder before the body download completes", async (t) => {
+  const { service } = await fixture(t);
+  const offline = service.store.upsertMessage({ accountId: "a", folderId: "a-inbox", uidValidity: "1", uid: 9, messageId: "<offline@example.invalid>", subject: "离线正文", text: "", flags: [], attachments: [] });
+  service.transport.raw = async () => { throw new Error("synthetic network failure"); };
+  const notice = service.addNotification("new-mail", "new", { accountId: "a", messageIds: [offline.id] });
+  await assert.rejects(service.invoke({ action: "message.read", id: offline.id, acknowledge: true }, human));
+  assert.equal(service.store.get("notifications", notice.id).dismissed, true);
+});

@@ -13,7 +13,7 @@ import { DEFAULT_SETTINGS, CALENDAR_VIEWS, preferredAccount, validateExperienceS
 import { QuickAi } from "./quick-ai.mjs";
 import { uiState, resourcePage } from "./ui-state.mjs";
 import { storageInfo, cleanupPreview, cleanupConfirm, diagnosticInfo } from "./management.mjs";
-import { acknowledgeMail, reconcileMailReminders, unreadReminderIds } from "./mail-notifications.mjs";
+import { acknowledgeMail, reconcileMailReminders, unreadReminderIds, unannouncedMailIds, recordAnnouncedMailIds } from "./mail-notifications.mjs";
 import { FOLDER_SORTS, sentFolders } from "./folders.mjs";
 import { validateRule, matches } from "./rules.mjs";
 import { id, now, digest, errorInfo, requireValue, cleanFilename, inside, bounded, validateAddresses, addresses } from "./util.mjs";
@@ -199,7 +199,12 @@ export class MailService {
       if ((args.inbox || args.sent) && !args.folderIds.length) return { items: [], total: 0, coverage: { total: 0, indexed: 0 } };
       return publicValue(this.store.search(args));
     }
-    if (action === "message.read") { const m = await this.loadMessage(args.id); const acknowledged = context.kind === "human" && args.acknowledge === true ? acknowledgeMail(this, m) : 0; return publicValue({ ...m, locations: this.store.messageLocations(m), ...(acknowledged ? { notificationsChanged: true } : {}) }); }
+    if (action === "message.read") {
+      // 打开即确认提醒；正文可能要从服务器下载，不能让它拖住提醒清除。
+      const acknowledged = context.kind === "human" && args.acknowledge === true ? acknowledgeMail(this, this.message(args.id)) : 0;
+      const m = await this.loadMessage(args.id);
+      return publicValue({ ...m, locations: this.store.messageLocations(m), ...(acknowledged ? { notificationsChanged: true } : {}) });
+    }
     if (action === "thread.read") { const m = this.message(args.id); return publicValue(this.store.search({ accountId: m.accountId, threadId: this.store.conversationId(m), preferredId: m.id, limit: args.limit || 50, offset: args.offset, includeSnoozed: true })); }
     if (action === "drafts.save") return this.saveDraft(args.draft);
     if (action === "ai.generate") {
@@ -648,13 +653,16 @@ export class MailService {
     } catch (error) { this.store.put("drafts", { ...this.store.get("drafts", sent.id), sentCopyStatus: "failed", sentCopyError: errorInfo(error) }); }
   }
   addNotification(kind, title, data) {
+    let announcementIds = null;
     if (kind === "new-mail" && Array.isArray(data?.messageIds)) {
-      data = { ...data, messageIds: unreadReminderIds(this, data) };
-      if (!data.messageIds.length) return null;
+      announcementIds = data.messageIds;
+      data = { ...data, messageIds: unannouncedMailIds(this, unreadReminderIds(this, data)) };
+      if (!data.messageIds.length) { recordAnnouncedMailIds(this, announcementIds); return null; }
       title = `未读邮件 · ${data.messageIds.length} 封`;
     }
     const nativeNotification = notificationAllowed(this.settings(), kind, this.clock());
     const n = this.store.put("notifications", { kind, title, data, nativeNotification, createdAt: now() });
+    if (announcementIds) recordAnnouncedMailIds(this, announcementIds);
     if (nativeNotification) {
       const work = Promise.resolve().then(() => { if (!this.store.get("notifications", n.id)?.dismissed) return this.notify({ ...publicValue(n), silent: !this.settings().notificationSound }); }).catch((error) => this.store.log("notification-error", { notificationId: n.id, ...errorInfo(error) })).finally(() => { this.notificationWork.delete(work); if (this.nativeNotifications.get(n.id) === work) this.nativeNotifications.delete(n.id); });
       this.notificationWork.add(work); this.nativeNotifications.set(n.id, work);
@@ -718,7 +726,7 @@ export class MailService {
     requireValue(this.store.db.prepare("SELECT count(*) AS n FROM messages").get().n === 0 && this.store.list("accounts").length === 0, "RESTORE_REQUIRES_EMPTY", "为防止覆盖现有邮箱，请在空数据配置中恢复备份。");
     const zip = await JSZip.loadAsync(Buffer.from(base64, "base64")); requireValue(zip.file("snapshot.json"), "INVALID_BACKUP", "缺少备份清单。");
     const snapshot = JSON.parse(await zip.file("snapshot.json").async("string")); requireValue(snapshot.version === 1 && Array.isArray(snapshot.entities) && Array.isArray(snapshot.messages), "INVALID_BACKUP", "备份版本或结构无效。");
-    const allowedKinds = new Set([...SAFE_RESOURCES, "accounts", "folders", "attachments", "drafts", "rules", "events", "invitations", "settings", "notifications", "rule-runs", "reminder-deliveries"]);
+    const allowedKinds = new Set([...SAFE_RESOURCES, "accounts", "folders", "attachments", "drafts", "rules", "events", "invitations", "settings", "notifications", "rule-runs", "reminder-deliveries", "mail-announcements"]);
     for (const entry of snapshot.entities) requireValue(allowedKinds.has(entry.kind) && typeof entry.data?.id === "string", "BACKUP_FORBIDDEN", "备份包含凭据或未知资源。");
     const validPath = (path) => requireValue(typeof path === "string" && /^files\/[a-f0-9]{64}$/.test(path) && zip.file(path), "INVALID_BACKUP_PATH", "备份文件引用必须来自备份包内部。");
     for (const entry of snapshot.entities) { if (entry.kind === "attachments" && entry.data.path) validPath(entry.data.path); if (entry.kind === "drafts" && entry.data.rawPath) validPath(entry.data.rawPath); }

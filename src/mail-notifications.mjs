@@ -2,6 +2,20 @@ const unreadInbox = `m.seen=0 AND m.account_id=? AND m.folder_id IN (SELECT id F
   AND (json_extract(data,'$.role')='\\Inbox' OR upper(json_extract(data,'$.path'))='INBOX')
   AND coalesce(json_extract(data,'$.missing'),0)=0 AND coalesce(json_extract(data,'$.deleted'),0)=0)`;
 
+// 通知去重台账：同一账号的同一封邮件只提醒一次。即使同步把同一封邮件重新导入为新行
+//（UIDVALIDITY 重建、服务器 UID 抖动、文件夹副本等），也不会再次弹「收到邮件」。
+const ANNOUNCEMENTS = "mail-announcements", ANNOUNCEMENTS_ID = "new-mail", ANNOUNCEMENT_LIMIT = 4000;
+const announcementKey = (message) => `${message.accountId}:${message.messageId || message.id}`;
+export function unannouncedMailIds(service, messageIds) {
+  const announced = new Set(service.store.get(ANNOUNCEMENTS, ANNOUNCEMENTS_ID)?.keys || []);
+  return messageIds.filter((id) => { const message = service.store.message(id); return message && !announced.has(announcementKey(message)); });
+}
+export function recordAnnouncedMailIds(service, messageIds) {
+  const existing = service.store.get(ANNOUNCEMENTS, ANNOUNCEMENTS_ID)?.keys || [], known = new Set(existing), next = [...existing];
+  for (const id of messageIds) { const message = service.store.message(id), key = message && announcementKey(message); if (key && !known.has(key)) { known.add(key); next.push(key); } }
+  if (next.length > existing.length) service.store.put(ANNOUNCEMENTS, { id: ANNOUNCEMENTS_ID, keys: next.slice(-ANNOUNCEMENT_LIMIT) });
+}
+
 export function unreadReminderIds(service, data, createdAt) {
   const rows = Array.isArray(data.messageIds)
     ? service.store.db.prepare(`SELECT m.id FROM json_each(?) ids CROSS JOIN messages m ON m.id=ids.value WHERE ${unreadInbox} ORDER BY ids.key`).all(JSON.stringify(data.messageIds), data.accountId)

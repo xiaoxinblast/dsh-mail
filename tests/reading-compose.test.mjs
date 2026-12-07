@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { displayName, personLabel, addressPeople, splitQuotedText, quotedTextSections, isQuoteBoundary, pendingDrafts } from "../src/message-format.mjs";
+import { displayName, personLabel, addressPeople, splitQuotedText, quotedTextSections, isQuoteBoundary, quoteBoundaryInfo, quoteTextEnvelope, pendingDrafts } from "../src/message-format.mjs";
 import { scheduledInstant } from "../src/send-options.mjs";
 import { validateAddresses } from "../src/util.mjs";
 import { MailService } from "../src/service.mjs";
@@ -45,6 +45,25 @@ test("quote segmentation preserves every character and leaves normal prose alone
     const value = `current\n\n${marker}`, parts = splitQuotedText(value); assert.equal(parts.current + parts.quoted, value); assert.equal(parts.current, "current\n\n");
   }
   assert.equal(splitQuotedText("We wrote: on the board\n价格 > 3").quoted, "");
+});
+test("quote boundaries carry displayable date and sender without guessing prose", () => {
+  assert.deepEqual(quoteBoundaryInfo("—— 2026-11-18T02:41:37.000Z xiaoxinblast@163.com ——"), { kind: "separator", date: "2026-11-18T02:41:37.000Z", sender: "xiaoxinblast@163.com", raw: "—— 2026-11-18T02:41:37.000Z xiaoxinblast@163.com ——" });
+  assert.deepEqual(quoteBoundaryInfo("—\u00a02026-11-03T12:00:00+09:00\u00a0older@example.invalid\u00a0—").date, "2026-11-03T12:00:00+09:00");
+  const named = quoteBoundaryInfo("—— 2026年11月26日 15:13 Lorenzo Marsico <Lorenzo.Marsico@side.inc> ——");
+  assert.equal(named.kind, "separator"); assert.equal(named.date, "2026年11月26日 15:13"); assert.equal(named.sender, "Lorenzo Marsico <Lorenzo.Marsico@side.inc>");
+  assert.deepEqual(quoteBoundaryInfo("---- 回复的原邮件 ----"), { kind: "label", raw: "---- 回复的原邮件 ----" });
+  const chinese = quoteBoundaryInfo("在2024年7月11日 20:45，<xiaoxinblast@163.com> 写道：");
+  assert.deepEqual([chinese.kind, chinese.date, chinese.sender], ["written", "2024年7月11日 20:45", "xiaoxinblast@163.com"]);
+  const gmail = quoteBoundaryInfo("On Tue, Nov 18, 2026 at 10:41 AM <x@example.invalid> wrote:");
+  assert.deepEqual([gmail.kind, gmail.date, gmail.sender], ["written", "Tue, Nov 18, 2026 at 10:41 AM", "x@example.invalid"]);
+  for (const line of ["价格 > 3", "---- 回复的原邮件", "差出人: 客户 <client@example.invalid>", "—— 著者 ——"]) assert.equal(quoteBoundaryInfo(line), null);
+});
+test("plain-text 163 envelope rows expose header fields and leave the quoted body intact", () => {
+  const value = "| 发件人 | 客户 林乔 <client@example.invalid> |\r\n| 日期 | 2026年11月26日 15:13 |\r\n| 收件人 | me@example.invalid |\r\n| 抄送至 | jane@example.invalid |\r\n| 主题 | Re: [验收] 报价确认 |\r\n上一封邮件正文：请确认报价。";
+  const parsed = quoteTextEnvelope(value);
+  assert.equal(parsed.sender, "客户 林乔 <client@example.invalid>"); assert.equal(parsed.date, "2026年11月26日 15:13");
+  assert.equal(parsed.rest, "上一封邮件正文：请确认报价。");
+  assert.equal(quoteTextEnvelope("普通正文，不是邮件头。"), null);
 });
 test("flat timestamp/email reply separators split every quoted mail without deleting text", () => {
   const first = "—— 2026-11-04T08:21:44.000Z previous@example.invalid ——", second = "—\u00a02026-11-03T12:00:00+09:00\u00a0older@example.invalid\u00a0—";

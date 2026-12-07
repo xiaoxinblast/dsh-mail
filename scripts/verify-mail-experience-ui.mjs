@@ -21,6 +21,7 @@ const service = new MailService({ directory, transport: { close: async () => {},
 } });
 service.store.put("accounts", { ...normalizeAccount({ id: "me", email: "me@example.invalid", imapHost: "127.0.0.1", smtpHost: "127.0.0.1" }), authFailed: true });
 service.store.put("folders", { id: "inbox", accountId: "me", path: "INBOX", role: "\\Inbox" });
+service.store.put("folders", { id: "project", accountId: "me", path: "项目副本", name: "项目副本" });
 const message = service.store.upsertMessage({ accountId: "me", folderId: "inbox", uid: 1, uidValidity: "1", messageId: "<experience@example.invalid>", from: [{ name: '""', address: "client@example.invalid" }], to: [{ name: '" "', address: "me@example.invalid" }], cc: [{ name: '"Doe, Jane"', address: "jane@example.invalid" }], subject: "[验收] 阅读与写信体验", date: new Date().toISOString(), bodyLoaded: true, seen: true, flags: ["\\Seen"], attachments: [], text: "本次回复：请核对交付时间。\n".repeat(60) + "\nOn Tuesday, client wrote:\n> 上一轮回复\n>> 更早回复", html: "<p>本次回复：请核对交付时间。</p>".repeat(60) + '<div class="gmail_quote"><p>上一轮回复</p><blockquote>更早回复</blockquote></div><script>window.emailScriptRan=true</script>' });
 const linkedMessage = service.store.upsertMessage({ ...message, id: undefined, uid: 2, messageId: "<mailto@example.invalid>", subject: "[验收] 项目联系人", text: "请联系项目经理。", html: '<p>请<a href="mailto:contact%2Bproject&#64;example.invalid?bcc=hidden%40example.invalid&amp;subject=Injected"><strong>联系项目经理</strong></a>，或查看<a href="https://mail-links.example.invalid/project">项目网页</a>。</p><p><a href="mailto:contact@example.invalid%0d%0a">含换行的地址</a> · <a href="mailto:broken%ZZ@example.invalid">无效编码</a> · <a data-mail-recipient="forged@example.invalid" href="javascript:void(0)">伪造操作</a></p>' });
 const separator1 = "—— 2026-11-04T08:21:44.000Z previous@example.invalid ——", separator2 = "— 2026-11-03T12:00:00+09:00 older@example.invalid —";
@@ -31,6 +32,16 @@ const flatFixtures = [
   ["table", `<table><tbody><tr><td><p>今回の返信：翻訳が完了しました。</p><p>${separator1}</p><p>前回のメール：ご確認をお願いします。</p><p>${separator2}</p><p>以前のメール：日程について。</p></td></tr></tbody></table>`]
 ].map(([kind, html], i) => service.store.upsertMessage({ ...message, id: undefined, uid: 20 + i, messageId: `<flat-${kind}@example.invalid>`, subject: `[验收] HTML 引用分区 ${kind}`, text: flatText, html }));
 const legacyDraft = service.saveDraft({ accountId: "me", to: "client@example.invalid", subject: "[验收] 旧回复草稿边界", sourceMessageId: flatFixtures[0].id, text: flatText, html: flatFixtures[0].html });
+// 163 网页版「回复的原邮件」表格 + 内部 Outlook 头块：应当拆成两层的统一引用卡片。
+const ntesQuoteHtml = '<div><p>回复正文：报价已收到，谢谢。</p><div class="ntes-mailmaster-quote" style="padding-top:1px;padding-bottom:1px"><div style="font-size:14px;color:#89898c">---- 回复的原邮件 ----</div><div style="background-color:#f0f0f0;padding:2px"><table width="100%"><tbody><tr><td>发件人</td><td>客户 林乔 &lt;client@example.invalid&gt;</td></tr><tr><td>日期</td><td>2026年11月26日 15:13</td></tr><tr><td>收件人</td><td>me@example.invalid</td></tr><tr><td>抄送至</td><td>jane@example.invalid</td></tr><tr><td>主题</td><td>Re: [验收] 报价确认</td></tr></tbody></table></div><div><p>上一封邮件正文：请确认报价。</p><hr style="display:inline-block;width:98%"><div><b>差出人:</b> 客户 林乔 &lt;client@example.invalid&gt;<br><b>送信:</b> 2026 年 11 月 20 日 (金曜日) 09:30<br><b>宛先:</b> me@example.invalid<br><b>件名:</b> Re: [验收] 报价确认</div><div><p>更早邮件正文：这是最初报价。</p></div></div></div></div>';
+const ntesQuoteText = "回复正文：报价已收到，谢谢。\n\n---- 回复的原邮件 ----\n| 发件人 | 客户 林乔<client@example.invalid> |\n| 日期 | 2026年11月26日 15:13 |\n| 收件人 | me@example.invalid |\n| 抄送至 | jane@example.invalid |\n| 主题 | Re: [验收] 报价确认 |\n上一封邮件正文：请确认报价。\n\n—— 2026-11-20T01:30:00.000Z client@example.invalid ——\n更早邮件正文：这是最初报价。";
+const ntesQuoteMessage = service.store.upsertMessage({ ...message, id: undefined, uid: 40, messageId: "<ntes-quote@example.invalid>", subject: "[验收] 163 网页版引用", text: ntesQuoteText, html: ntesQuoteHtml });
+// 同一封邮件在另一个文件夹的副本：两个文件夹打开时必须得到相同的引用卡片。
+service.store.upsertMessage({ ...ntesQuoteMessage, id: undefined, uid: 1, folderId: "project" });
+const outlookQuoteHtml = '<div><p>回复正文：收到并确认。</p><hr style="display:inline-block;width:98%"><div><b>差出人:</b> 客户 林乔 &lt;client@example.invalid&gt;<br><b>送信:</b> 2026 年 11 月 20 日 (金曜日) 09:30<br><b>宛先:</b> me@example.invalid<br><b>件名:</b> Re: [验收] 报价确认</div><div><p>更早邮件正文：这是最初报价。</p></div></div>';
+service.store.upsertMessage({ ...message, id: undefined, uid: 42, messageId: "<outlook-quote@example.invalid>", subject: "[验收] Outlook 网页引用", text: "回复正文：收到并确认。", html: outlookQuoteHtml });
+const ntesPlainText = "回复正文：已确认。\n\n---- 回复的原邮件 ----\n| 发件人 | 客户 林乔<client@example.invalid> |\n| 日期 | 2026年11月26日 15:13 |\n| 收件人 | me@example.invalid |\n| 抄送至 | jane@example.invalid |\n| 主题 | Re: [验收] 报价确认 |\n上一封邮件正文：请确认报价。";
+service.store.upsertMessage({ ...message, id: undefined, uid: 43, messageId: "<ntes-plain@example.invalid>", subject: "[验收] 163 纯文本引用", text: ntesPlainText, html: "" });
 for (const status of ["sent", "failed", "uncertain", "discarded"]) service.store.put("drafts", { id: `fixture-${status}`, accountId: "me", to: "client@example.invalid", subject: `fixture ${status}`, text: "synthetic", status });
 const entry = join(cache, "experience-entry.jsx");
 await writeFile(entry, `import React from 'react';import{createRoot}from'react-dom/client';import{App}from'../ui/workbench.jsx';const assistantHost = { connect: async () => ({ sessionId: 'ui-fixture', reference: { release() {} } }) };createRoot(document.getElementById('root')).render(<App assistantHost={${native ? 'assistantHost' : 'undefined'}} call={async(_id,operation,signal)=>{const r=await fetch('/api',{method:'POST',body:JSON.stringify(operation),signal});const v=await r.json();if(v.error)throw new Error(v.error);return v;} } prompt={async()=>''}/>);`);
@@ -77,20 +88,65 @@ try {
   assert.equal(linkDrafts.length, 2);
   assert.ok(linkDrafts.every((draft) => !draft.bcc?.length && draft.status === "draft"));
   checks.push("HTML mailto opens a local draft by mouse and keyboard, prefills the decoded recipient only, and keeps unsafe and web links isolated");
+  const quoteText = async (frame) => frame.locator("body").evaluate((body) => ({ cards: body.querySelectorAll("[data-mail-history]").length, headings: [...body.querySelectorAll(".dm-quote-heading")].map((node) => (node.textContent || "").replace(/\s+/g, " ").trim()), text: (body.textContent || "").replace(/\s+/g, " ").trim() }));
   for (const fixture of flatFixtures) {
     await root.getByRole("button", { name: "邮件", exact: true }).click(); await root.locator("button.dm-message").filter({ hasText: fixture.subject }).click();
-    const content = root.frameLocator('iframe[title="邮件正文"]'); await expect(content.locator("section[data-mail-history]")).toHaveCount(2);
-    await expect(content.locator("section[data-mail-history]").first()).toContainText("前回のメール"); await expect(content.locator("section[data-mail-history]").last()).toContainText("以前のメール");
-    await expect(content.locator("section[data-mail-history]").first()).not.toContainText("以前のメール"); await expect(content.locator("section[data-mail-history]").last()).not.toContainText("前回のメール");
-    await expect(content.locator(".dm-quote-heading").first()).toContainText("previous@example.invalid"); await expect(content.locator(".dm-quote-heading").last()).toContainText("older@example.invalid");
-    assert.equal((await content.locator("body").innerText()).split("今回の返信：翻訳が完了しました。").length, 2);
-    assert.ok(await content.locator("section[data-mail-history]").first().evaluate((e) => parseFloat(getComputedStyle(e).borderLeftWidth) >= 4));
+    const content = root.frameLocator('iframe[title="邮件正文"]'), sections = content.locator("section[data-mail-history]");
+    await expect(sections).toHaveCount(2);
+    await expect(sections.first()).toContainText("前回のメール"); await expect(sections.last()).toContainText("以前のメール");
+    await expect(sections.first()).not.toContainText("以前のメール"); await expect(sections.last()).not.toContainText("前回のメール");
+    // 分隔行的日期与发件人被格式化为卡片头部，第一层展开、更早历史收起。
+    await expect(content.locator(".dm-quote-heading").first()).toContainText("2026年11月4日 16:21 · previous@example.invalid");
+    await expect(content.locator(".dm-quote-heading").last()).toContainText("2026年11月3日 11:00 · older@example.invalid");
+    const layers = sections.locator(":scope>details");
+    await expect(layers.first()).toHaveAttribute("open", ""); await expect(layers.last()).not.toHaveAttribute("open", "");
+    assert.equal((await content.locator("body").evaluate((body) => (body.textContent || "").split("今回の返信：翻訳が完了しました。").length)), 2);
+    assert.ok(await sections.first().evaluate((e) => parseFloat(getComputedStyle(e).borderLeftWidth) >= 4));
     if (fixture.subject.endsWith("breaks")) await expect(content.getByRole("link", { name: "元のリンク" })).toHaveAttribute("target", "_blank");
     for (const width of [1440, 390]) { await page.setViewportSize({ width, height: 1000 }); await shot(`flat-${fixture.subject.split(" ").at(-1)}-${width}`); }
     await root.getByLabel("更多邮件操作").click(); await root.getByRole("button", { name: "显示纯文本", exact: true }).click();
-    await expect(root.locator(".dm-mail-body .dm-quoted-message")).toHaveCount(2); await expect(root.locator(".dm-quoted-message").last()).toContainText("以前のメール");
-    await root.locator(".dm-quoted-message").first().locator("summary").click(); await expect(root.locator(".dm-quoted-message").first()).not.toHaveAttribute("open");
+    const plainQuotes = root.locator(".dm-quoted-message");
+    await expect(plainQuotes).toHaveCount(2); await expect(plainQuotes.first()).toHaveAttribute("open", ""); await expect(plainQuotes.last()).not.toHaveAttribute("open", "");
+    await plainQuotes.last().locator("summary").click(); await expect(plainQuotes.last()).toHaveAttribute("open", ""); await expect(plainQuotes.last()).toContainText("以前のメール");
+    await plainQuotes.first().locator("summary").click(); await expect(plainQuotes.first()).not.toHaveAttribute("open");
   }
+  // 163 网页版与 Outlook 头块统一成同一种引用卡片；旧层默认收起，展开后内容不丢失。
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await root.getByRole("button", { name: "邮件", exact: true }).click(); await root.locator("button.dm-message").filter({ hasText: "[验收] 163 网页版引用" }).first().click();
+  const ntesContent = root.frameLocator('iframe[title="邮件正文"]'), ntesSections = ntesContent.locator("section[data-mail-history]");
+  await expect(ntesSections).toHaveCount(2);
+  await expect(ntesContent.locator(".dm-quote-heading").first()).toContainText("2026年11月26日 15:13 · 客户 林乔 <client@example.invalid>");
+  await expect(ntesContent.locator(".dm-quote-heading").last()).toContainText("2026年11月20日 09:30 · 客户 林乔 <client@example.invalid>");
+  assert.equal((await ntesContent.locator("body").textContent()).includes("回复的原邮件"), false);
+  assert.equal((await ntesContent.locator("body").textContent()).includes("抄送至"), false);
+  await expect(ntesSections.first()).toContainText("上一封邮件正文"); await expect(ntesSections.last()).toContainText("更早邮件正文");
+  await expect(ntesSections.locator(":scope>details").last()).not.toHaveAttribute("open", "");
+  await ntesSections.locator(":scope>details").last().locator("summary").click(); await expect(ntesSections.last()).toContainText("更早邮件正文");
+  const inboxSignature = await quoteText(ntesContent); await shot("ntes-quote");
+  // 同一封邮件的另一个文件夹副本必须渲染出完全相同的引用卡片。
+  await root.locator(".dm-location-chip").filter({ hasText: "项目副本" }).click();
+  await expect(root.locator(".dm-location-chip").filter({ hasText: "项目副本" })).toHaveAttribute("title", "项目副本");
+  await expect.poll(async () => (await quoteText(ntesContent)).headings).toEqual(inboxSignature.headings);
+  assert.deepEqual(await quoteText(ntesContent), inboxSignature); await shot("ntes-quote-folder-copy");
+  await page.setViewportSize({ width: 390, height: 1000 });
+  assert.ok(await ntesContent.locator("body").evaluate((body) => body.scrollWidth <= body.clientWidth)); await shot("ntes-quote-390");
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.evaluate(() => document.body.classList.add("dark")); await shot("ntes-quote-dark"); await page.evaluate(() => document.body.classList.remove("dark"));
+  checks.push("163 web quote table and Outlook header become numbered cards with friendly date/sender, older layers collapsed and expandable, hidden headers removed, and the same mail renders identically from another folder copy");
+  await root.getByRole("button", { name: "邮件", exact: true }).click(); await root.locator("button.dm-message").filter({ hasText: "[验收] Outlook 网页引用" }).click();
+  const outlookContent = root.frameLocator('iframe[title="邮件正文"]');
+  await expect(outlookContent.locator("section[data-mail-history]")).toHaveCount(1);
+  await expect(outlookContent.locator(".dm-quote-heading")).toContainText("2026年11月20日 09:30 · 客户 林乔 <client@example.invalid>");
+  await expect(outlookContent.locator("section[data-mail-history]")).toContainText("更早邮件正文"); await shot("outlook-quote");
+  checks.push("Outlook classic header block becomes the same card format");
+  await root.getByRole("button", { name: "邮件", exact: true }).click(); await root.locator("button.dm-message").filter({ hasText: "[验收] 163 纯文本引用" }).click();
+  await expect(root.locator('iframe[title="邮件正文"]')).toHaveCount(0);
+  const plainCard = root.locator(".dm-mail-body .dm-quoted-message");
+  await expect(plainCard).toHaveCount(1); await expect(plainCard).toHaveAttribute("open", "");
+  await expect(plainCard.locator("summary")).toContainText("2026年11月26日 15:13 · 客户 林乔 <client@example.invalid>");
+  await expect(plainCard).not.toContainText("发件人"); await expect(plainCard).not.toContainText("回复的原邮件");
+  await expect(plainCard).toContainText("上一封邮件正文：请确认报价。"); await shot("ntes-plain-quote");
+  checks.push("163 plain-text envelope becomes one open card with its table removed");
   await root.getByRole("button", { name: "草稿与发件箱", exact: true }).click(); await root.locator("button.dm-message").filter({ hasText: legacyDraft.subject }).click();
   await expect(composer.locator(".tiptap")).toHaveText("今回の返信：翻訳が完了しました。");
   await expect(composer.frameLocator('iframe[title="回复引用原文"]').locator("section[data-mail-history]")).toHaveCount(2);

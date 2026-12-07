@@ -46317,7 +46317,7 @@ var styles_default = `
 .dsh-mail .dm-quoted iframe{display:block;width:100%;height:260px;border:0;border-top:1px solid var(--dm-border)}
 .dsh-mail .dm-quoted-message{border-left:4px solid #94a3b8;margin-block:26px;background:color-mix(in srgb,#64748b 5%,var(--dm-bg))}
 .dsh-mail .dm-quoted-message>summary{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:color-mix(in srgb,#64748b 11%,var(--dm-bg));color:color-mix(in srgb,#475569 55%,var(--dsw-alias-label-primary));border-bottom:1px solid var(--dm-border);padding:12px 14px}
-.dsh-mail .dm-quoted-message>summary>span{font-size:11px;font-weight:400;margin-left:auto}
+.dsh-mail .dm-quoted-message>summary>span{margin-left:0;font-size:11px;font-weight:400;overflow-wrap:anywhere}
 .dsh-mail .dm-quoted-message>summary::before{content:"\u25B8"}.dsh-mail .dm-quoted-message[open]>summary::before{content:"\u25BE"}
 .dsh-mail .dm-editor .tiptap blockquote{border-left:3px solid #8e95a6;margin:16px 0;padding:8px 14px;background:var(--dm-soft)}
 .dsh-mail .dm-send-limit{font-size:12px;line-height:1.7;color:var(--dm-muted);padding:0 18px 12px;overflow-wrap:anywhere}
@@ -47130,9 +47130,40 @@ function addressPeople(value) {
     return { name: match2 ? displayName(match2[1]) : "", address: (match2 ? match2[2] : item).trim().toLowerCase() };
   }).filter((p3) => p3.address);
 }
-function isQuoteBoundary(value) {
+var FLAT_ADDRESS = "[^\\s<>@]+@[^\\s<>@]+\\.[^\\s<>@]+";
+var FLAT_DATE = "\\d{4}-\\d{2}-\\d{2}(?:[T ][\\d:.]+(?:Z|[+-]\\d{2}:?\\d{2})?)?|\\d{4}\u5E74\\d{1,2}\u6708\\d{1,2}\u65E5(?:\\s*\\d{1,2}:\\d{2}(?::\\d{2})?)?";
+var FLAT_SENDER = `(?:[^<>\u2014\u2013\\n]{1,80}?\\s*<${FLAT_ADDRESS}>|${FLAT_ADDRESS}(?:\\s*[,;]\\s*${FLAT_ADDRESS})*)`;
+var FLAT_MARKER = new RegExp(`^(?:[\u2014\u2013_-]{1,}|-{2,})\\s*(${FLAT_DATE})\\s+(${FLAT_SENDER})\\s*(?:[\u2014\u2013_-]{1,}|-{2,})$`, "i");
+var WRITTEN_HEADER = /^(On .{1,400}wrote:|(?:在|开).{1,400}(?:写道|寫道|撰写|撰寫)[：:])\s*$/i;
+var WEB_QUOTE_LABEL = /^-{2,}\s*(?:回复的原邮件|Original Message|原始邮件|原始郵件)\s*-{2,}$/i;
+function quoteBoundaryInfo(value) {
   const line = String(value || "").replace(/\u00a0/g, " ").trim().replace(/[\t ]+/g, " ");
-  return /^(?:[—–_-]{1,}|-{2,})\s*\d{4}-\d{2}-\d{2}(?:[T ][\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)?\s+[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+\s*(?:[—–_-]{1,}|-{2,})$/i.test(line) || /^On .{1,400}wrote:\s*$/i.test(line) || /^在.{1,400}(?:写道|寫道)[：:]\s*$/.test(line) || /^-{2,}\s*(?:Original Message|原始邮件|原始郵件)\s*-{2,}$/i.test(line);
+  const flat = line.match(FLAT_MARKER);
+  if (flat) return { kind: "separator", date: flat[1], sender: flat[2], raw: line };
+  if (WEB_QUOTE_LABEL.test(line)) return { kind: "label", raw: line };
+  if (WRITTEN_HEADER.test(line)) {
+    const gmail = line.match(/^On\s+(.{1,120}?)\s+<?([^\s<>@]+@[^\s<>@]+\.[^\s<>@]+)>?\s*wrote:/i);
+    if (gmail) return { kind: "written", date: gmail[1].trim(), sender: gmail[2], raw: line };
+    const chinese = line.match(/^(?:在|开)\s*(.{1,80}?)\s*[，,]\s*(?:[^<>@]{0,80}?)?<?([^\s<>@]+@[^\s<>@]+\.[^\s<>@]+)>?\s*(?:写道|寫道|撰写|撰寫)/);
+    if (chinese) return { kind: "written", date: chinese[1].trim(), sender: chinese[2], raw: line };
+    return { kind: "written", raw: line };
+  }
+  return null;
+}
+var isQuoteBoundary = (value) => quoteBoundaryInfo(value) !== null;
+var TEXT_ENVELOPE = /^\| *([^|]+?) *\| *([^|]+?) *\|[ \t]*$/;
+function quoteTextEnvelope(body) {
+  const fields = {};
+  let rest = body, match2;
+  while (match2 = rest.match(/^\|[^\n]*\|[ \t]*\r?\n/)) {
+    const row = match2[0].replace(/\r?\n$/, "").match(TEXT_ENVELOPE);
+    if (!row) break;
+    if (!/^(?:发件人|收件人|抄送至|抄送|日期|主题|From|To|Cc|Date|Subject)$/i.test(row[1].trim())) break;
+    fields[row[1].trim()] = row[2].trim();
+    rest = rest.slice(match2[0].length);
+  }
+  const sender = fields["\u53D1\u4EF6\u4EBA"] || fields.From, date2 = fields["\u65E5\u671F"] || fields.Date;
+  return sender || date2 ? { date: date2, sender, rest } : null;
 }
 function quotedTextSections(value) {
   const text2 = String(value || ""), sections = [];
@@ -47167,6 +47198,133 @@ var pendingDrafts = (drafts) => drafts.filter((d2) => !["sent", "discarded"].inc
 // ui/mail-quotes.mjs
 var BLOCKS = /* @__PURE__ */ new Set(["ADDRESS", "ARTICLE", "ASIDE", "BLOCKQUOTE", "DIV", "DL", "DT", "DD", "FIGCAPTION", "FIGURE", "FOOTER", "H1", "H2", "H3", "H4", "H5", "H6", "HEADER", "HR", "LI", "MAIN", "OL", "P", "PRE", "SECTION", "TABLE", "TR", "UL"]);
 var NATIVE_QUOTES = "blockquote,.gmail_quote,.yahoo_quoted,[data-mail-quote]";
+var QUOTE_CANDIDATES = ".ntes-mailmaster-quote,blockquote,#ntes-pcmail-quote,[class*='quoted'],[class*='quote-']";
+var WEB_QUOTE_LABEL2 = /^-{2,}\s*(?:回复的原邮件|Original Message|原始邮件|原始郵件)\s*-{2,}$/i;
+var ENVELOPE_LABELS = /^(?:发件人|From|日期|Date|发送时间|Sent|收件人|To|抄送至|抄送|Cc|主题|Subject|送信|差出人|件名)$/i;
+var ISO_DATE = /^\d{4}-\d{2}-\d{2}(?:[T ][\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)?$/;
+var QUOTE_TIME_ZONE = "Asia/Shanghai";
+var QUOTE_DATE_FORMAT = new Intl.DateTimeFormat("zh-CN", { timeZone: QUOTE_TIME_ZONE, year: "numeric", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+var cleanText = (value) => String(value || "").replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
+function formatQuoteDate(value) {
+  const text2 = cleanText(value);
+  if (!text2) return "";
+  const slash = text2.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/);
+  if (slash) {
+    const date2 = new Date(Date.UTC(Number(slash[1]), Number(slash[2]) - 1, Number(slash[3]), Number(slash[4] || 0) - 8, Number(slash[5] || 0), Number(slash[6] || 0)));
+    if (!Number.isNaN(date2.getTime())) return QUOTE_DATE_FORMAT.format(date2);
+  }
+  if (ISO_DATE.test(text2)) {
+    const date2 = new Date(/[T ]/.test(text2) ? text2 : `${text2}T00:00:00+08:00`);
+    if (!Number.isNaN(date2.getTime())) return QUOTE_DATE_FORMAT.format(date2);
+  }
+  return text2;
+}
+function formatQuoteSender(value) {
+  return cleanText(value).replace(/\s*<\s*/g, " <").replace(/\s*>\s*/g, ">").replace(/ {2,}/g, " ").trim();
+}
+function quoteSourceLabel(info, raw = "") {
+  if (!info) return cleanText(raw);
+  if (info.kind === "label") return "";
+  const date2 = formatQuoteDate(info.date), sender = formatQuoteSender(info.sender);
+  if (date2 && sender) return `${date2} \xB7 ${sender}`;
+  return date2 || sender || cleanText(raw);
+}
+function quoteDateISO(value) {
+  const text2 = cleanText(value);
+  if (!text2) return "";
+  const zh = text2.match(/^(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日(?:\s*(?:[(（][^)）]*[)）]\s*)?(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(上午|下午)?)?/);
+  if (zh) {
+    let hour = Number(zh[4] || 0);
+    const minute = Number(zh[5] || 0), second = Number(zh[6] || 0);
+    if (zh[7] === "\u4E0B\u5348" && hour < 12) hour += 12;
+    const date3 = new Date(Date.UTC(Number(zh[1]), Number(zh[2]) - 1, Number(zh[3]), hour - 8, minute, second));
+    if (!Number.isNaN(date3.getTime())) return date3.toISOString();
+  }
+  if (ISO_DATE.test(text2)) {
+    const date3 = new Date(text2);
+    if (!Number.isNaN(date3.getTime())) return date3.toISOString();
+  }
+  const date2 = new Date(text2);
+  return Number.isNaN(date2.getTime()) ? "" : date2.toISOString();
+}
+function markerLine(doc3, date2, sender) {
+  const iso = quoteDateISO(date2), from2 = formatQuoteSender(sender);
+  if (!iso || !from2.includes("@")) return null;
+  const paragraph = doc3.createElement("p");
+  paragraph.textContent = `\u2014\u2014 ${iso} ${from2} \u2014\u2014`;
+  return paragraph;
+}
+function envelopeOf(table) {
+  const fields = {};
+  for (const row of table.querySelectorAll("tr")) {
+    const cells = row.children;
+    if (cells.length !== 2) continue;
+    const key = cleanText(cells[0].textContent).replace(/[：:]\s*$/, "");
+    if (!ENVELOPE_LABELS.test(key)) continue;
+    fields[key.toLowerCase()] = cleanText(cells[1].textContent);
+  }
+  const sender = fields["\u53D1\u4EF6\u4EBA"] || fields.from, date2 = fields["\u65E5\u671F"] || fields.date || fields["\u53D1\u9001\u65F6\u95F4"] || fields.sent;
+  return sender && date2 ? { sender, date: date2, count: Object.keys(fields).length } : null;
+}
+function envelopeFields(container) {
+  for (const table of container.querySelectorAll("table")) {
+    const found2 = envelopeOf(table);
+    if (found2) return { ...found2, table };
+  }
+  return null;
+}
+function isWebQuoteLabel(node) {
+  return node.children.length === 0 && WEB_QUOTE_LABEL2.test(cleanText(node.textContent));
+}
+function normalizeEnvelopeQuotes(doc3) {
+  for (const container of [...doc3.querySelectorAll(QUOTE_CANDIDATES)]) {
+    if (!container.isConnected) continue;
+    const found2 = envelopeFields(container);
+    if (!found2) continue;
+    const marker = markerLine(doc3, found2.date, found2.sender);
+    if (!marker) continue;
+    for (const label of container.querySelectorAll("div,p")) if (isWebQuoteLabel(label)) label.remove();
+    const wrapper = found2.table.closest("div") || found2.table;
+    wrapper.replaceWith(marker);
+    if (container.classList.contains("ntes-mailmaster-quote")) container.replaceWith(...container.childNodes);
+  }
+}
+function normalizeEnvelopeTables(doc3) {
+  for (const table of [...doc3.querySelectorAll("table")]) {
+    if (!table.isConnected) continue;
+    const found2 = envelopeOf(table);
+    if (!found2 || found2.count < 3) continue;
+    const marker = markerLine(doc3, found2.date, found2.sender);
+    if (!marker) continue;
+    const wrapper = table.closest("div") || table, label = wrapper.previousElementSibling;
+    if (label && isWebQuoteLabel(label)) label.remove();
+    wrapper.replaceWith(marker);
+  }
+}
+var OUTLOOK_FROM = /^(?:差出人|发件人|From)\s*[:：]/i;
+var OUTLOOK_FIELDS = /(差出人|发件人|送信日時|送信|发送时间|宛先|收件人|件名|主题|From|Sent|To|Cc|CC|Bcc|Subject|Date)\s*[:：]/g;
+function outlookQuoteSource(block) {
+  if (!block || block.querySelector("div,p,table,blockquote,ul,ol,section")) return null;
+  const text2 = cleanText(block.textContent);
+  if (text2.length > 400 || !OUTLOOK_FROM.test(text2)) return null;
+  const matches2 = [...text2.matchAll(OUTLOOK_FIELDS)];
+  if (matches2.length < 2) return null;
+  const fields = {};
+  for (const [index6, match2] of matches2.entries()) {
+    const end = index6 + 1 < matches2.length ? matches2[index6 + 1].index : text2.length;
+    fields[match2[1].toLowerCase()] = text2.slice(match2.index + match2[0].length, end).replace(/^[;；,，、\s]+|[;；,，、\s]+$/g, "");
+  }
+  const date2 = fields["\u9001\u4FE1"] || fields["\u53D1\u9001\u65F6\u95F4"] || fields["\u9001\u4FE1\u65E5\u6642"] || fields.sent || fields.date, sender = fields["\u5DEE\u51FA\u4EBA"] || fields["\u53D1\u4EF6\u4EBA"] || fields.from;
+  return markerLine(block.ownerDocument, date2, sender);
+}
+function normalizeOutlookQuotes(doc3) {
+  for (const hr of [...doc3.querySelectorAll("hr")]) {
+    const block = hr.nextElementSibling, marker = block && outlookQuoteSource(block);
+    if (!marker) continue;
+    block.replaceWith(marker);
+    if (hr.parentNode) hr.remove();
+  }
+}
 function markerLines(doc3) {
   const lines = [];
   let text2 = "", start = null, end = null;
@@ -47219,6 +47377,34 @@ function fragment(doc3, start, end) {
 }
 var bodyStart = (doc3) => ({ node: doc3.body, offset: 0 });
 var bodyEnd = (doc3) => ({ node: doc3.body, offset: doc3.body.childNodes.length });
+function quoteSection(doc3, source, body, { number, open }) {
+  const section = doc3.createElement("section");
+  section.setAttribute("data-mail-history", "true");
+  section.setAttribute("aria-label", number ? `\u5F15\u7528\u90AE\u4EF6 ${number}` : "\u5F15\u7528\u90AE\u4EF6");
+  const details = doc3.createElement("details");
+  details.className = "dm-quote";
+  if (open) details.setAttribute("open", "");
+  const summary = doc3.createElement("summary");
+  summary.className = "dm-quote-heading";
+  const title = doc3.createElement("strong");
+  title.textContent = number ? `\u5F15\u7528\u90AE\u4EF6 \xB7 ${number}` : "\u5F15\u7528\u90AE\u4EF6";
+  const label = doc3.createElement("span");
+  label.className = "dm-quote-source";
+  label.textContent = source;
+  const hint = doc3.createElement("span");
+  hint.className = "dm-quote-hint";
+  hint.setAttribute("aria-hidden", "true");
+  summary.append(title);
+  if (source) summary.append(label);
+  summary.append(hint);
+  const content = doc3.createElement("div");
+  content.className = "dm-quote-body";
+  content.append(body);
+  for (const old of content.querySelectorAll("[data-mail-history]")) old.removeAttribute("data-mail-history");
+  details.append(summary, content);
+  section.append(details);
+  return section;
+}
 function splitReplyHtml(doc3) {
   const marker = markerLines(doc3)[0];
   if (!marker) return null;
@@ -47229,43 +47415,51 @@ function splitReplyHtml(doc3) {
 }
 function decorateHtmlQuotes(doc3) {
   for (let quote = doc3.querySelector("[data-mail-quote]"); quote; quote = doc3.querySelector("[data-mail-quote]")) quote.replaceWith(...quote.childNodes);
+  normalizeEnvelopeQuotes(doc3);
+  normalizeEnvelopeTables(doc3);
+  normalizeOutlookQuotes(doc3);
   const markers = markerLines(doc3);
   if (markers.length) {
-    const result = doc3.createDocumentFragment();
-    result.append(fragment(doc3, bodyStart(doc3), markers[0].start));
+    const sections = [];
     for (const [index6, marker] of markers.entries()) {
-      const section = doc3.createElement("section"), heading = doc3.createElement("header"), title = doc3.createElement("strong"), source = doc3.createElement("div"), body = doc3.createElement("div");
-      section.setAttribute("data-mail-history", "true");
-      section.setAttribute("aria-label", `\u5F15\u7528\u90AE\u4EF6 ${index6 + 1}`);
-      heading.className = "dm-quote-heading";
-      title.textContent = `\u5F15\u7528\u90AE\u4EF6 \xB7 ${index6 + 1}`;
-      source.className = "dm-quote-source";
-      source.append(fragment(doc3, marker.start, marker.end));
-      heading.append(title, source);
-      body.className = "dm-quote-body";
-      body.append(fragment(doc3, marker.end, markers[index6 + 1]?.start || bodyEnd(doc3)));
-      for (const old of body.querySelectorAll("[data-mail-history]")) old.removeAttribute("data-mail-history");
-      section.append(heading, body);
-      result.append(section);
+      const info = quoteBoundaryInfo(marker.text), body = fragment(doc3, marker.end, markers[index6 + 1]?.start || bodyEnd(doc3));
+      if (info?.kind === "label" && !cleanText(body.textContent || "") && !body.querySelector("img,table")) continue;
+      sections.push({ info, marker, body });
     }
-    doc3.body.replaceChildren(result);
+    if (sections.length) {
+      const result = doc3.createDocumentFragment();
+      result.append(fragment(doc3, bodyStart(doc3), sections[0].marker.start));
+      for (const [index6, section] of sections.entries()) {
+        const source = quoteSourceLabel(section.info, section.marker.text);
+        result.append(quoteSection(doc3, source, section.body, { number: index6 + 1, open: index6 === 0 }));
+      }
+      doc3.body.replaceChildren(result);
+    }
   }
   for (const quote of doc3.querySelectorAll(NATIVE_QUOTES)) {
     if (quote.closest("[data-mail-history]") || quote.parentElement.closest(NATIVE_QUOTES)) continue;
-    quote.setAttribute("data-mail-history", "true");
-    const heading = doc3.createElement("header");
-    heading.className = "dm-quote-heading";
-    heading.textContent = "\u5F15\u7528\u90AE\u4EF6";
-    quote.prepend(heading);
+    if (!cleanText(quote.textContent || "") && !quote.querySelector("img,table")) continue;
+    const parent = quote.parentNode;
+    if (!parent) continue;
+    const section = quoteSection(doc3, "", doc3.createDocumentFragment(), { open: true });
+    parent.replaceChild(section, quote);
+    section.querySelector(".dm-quote-body").append(quote);
   }
 }
 var QUOTE_FRAME_CSS = `
-[data-mail-history]{display:block!important;border:1px solid #d5dde8!important;border-left:4px solid #93a4b8!important;border-radius:8px!important;background:#f6f8fa!important;margin:28px 0!important;padding:0!important;overflow-wrap:anywhere;clear:both}
-.dm-quote-heading{display:block!important;margin:0!important;padding:13px 16px!important;background:#edf1f7!important;border-bottom:1px solid #dde5ef!important;color:#354255!important;font:600 14px/1.6 system-ui!important}
-.dm-quote-heading strong{font:700 14px/1.6 system-ui!important;color:#354255!important}
-.dm-quote-source{margin-top:4px!important;font:12px/1.65 system-ui!important;overflow-wrap:anywhere;color:#5d6a7c!important}
-.dm-quote-source *{font:inherit!important;color:inherit!important;background:transparent!important}
-.dm-quote-body{padding:4px 16px 14px!important;color:#30394c}
+[data-mail-history]{display:block!important;border:1px solid #d5dde8!important;border-left:4px solid #93a4b8!important;border-radius:8px!important;background:#f6f8fa!important;margin:22px 0!important;padding:0!important;overflow:hidden;clear:both}
+[data-mail-history]>details{display:block!important}
+[data-mail-history] summary.dm-quote-heading{display:flex!important;align-items:baseline!important;gap:4px 8px!important;flex-wrap:wrap!important;cursor:pointer;list-style:none!important;margin:0!important;padding:10px 14px!important;background:#edf1f7!important;color:#354255!important;font:600 13px/1.5 system-ui!important;outline-offset:-2px}
+[data-mail-history] summary.dm-quote-heading::-webkit-details-marker{display:none!important}
+[data-mail-history] summary.dm-quote-heading::marker{content:""!important}
+[data-mail-history] details[open]>summary.dm-quote-heading{border-bottom:1px solid #dde5ef!important}
+[data-mail-history] .dm-quote-heading strong{font:700 13px/1.5 system-ui!important;color:#354255!important;white-space:nowrap!important}
+[data-mail-history] .dm-quote-source{margin:0!important;font:400 12px/1.55 system-ui!important;overflow-wrap:anywhere;color:#5d6a7c!important}
+[data-mail-history] .dm-quote-hint{margin-left:auto!important;font:400 12px/1.5 system-ui!important;color:#7b8798!important;white-space:nowrap!important}
+[data-mail-history] .dm-quote-hint::after{content:"\u5C55\u5F00\u539F\u6587"}
+[data-mail-history] summary:hover .dm-quote-hint{color:#354255!important;text-decoration:underline!important}
+[data-mail-history] details[open] .dm-quote-hint::after{content:"\u6536\u8D77\u539F\u6587"}
+[data-mail-history] .dm-quote-body{padding:6px 16px 14px!important;color:#30394c}
 blockquote:not([data-mail-history]){border-left:2px solid #b3bfce;margin:12px 0;padding-left:14px}
 `;
 
@@ -48444,8 +48638,20 @@ function LinkedText({ text: text2 }) {
   return text2.split(/(https?:\/\/[^\s<>]+)/gi).map((part, i4) => /^https?:\/\//i.test(part) && URL.canParse(part) ? /* @__PURE__ */ import_react3.default.createElement("a", { key: i4, href: part, target: "_blank", rel: "noopener noreferrer" }, part) : part);
 }
 function PlainMail({ text: text2 }) {
-  let number = 0;
-  return /* @__PURE__ */ import_react3.default.createElement(import_react3.default.Fragment, null, quotedTextSections(text2).map((part, i4) => part.quoted ? /* @__PURE__ */ import_react3.default.createElement("details", { className: "dm-quoted dm-quoted-message", key: i4, open: true }, /* @__PURE__ */ import_react3.default.createElement("summary", null, "\u5F15\u7528\u90AE\u4EF6 \xB7 ", ++number, /* @__PURE__ */ import_react3.default.createElement("span", null, "\u539F\u6587\u4FDD\u7559")), /* @__PURE__ */ import_react3.default.createElement("pre", null, /* @__PURE__ */ import_react3.default.createElement(LinkedText, { text: part.text }))) : /* @__PURE__ */ import_react3.default.createElement("pre", { key: i4 }, /* @__PURE__ */ import_react3.default.createElement(LinkedText, { text: part.text }))));
+  let number = 0, opened = 0;
+  return /* @__PURE__ */ import_react3.default.createElement(import_react3.default.Fragment, null, quotedTextSections(text2).map((part, i4) => {
+    if (!part.quoted) return /* @__PURE__ */ import_react3.default.createElement("pre", { key: i4 }, /* @__PURE__ */ import_react3.default.createElement(LinkedText, { text: part.text }));
+    const boundary = part.text.match(/^[^\n]*/)?.[0] || "", info = quoteBoundaryInfo(boundary);
+    let body = info ? part.text.slice(boundary.length).replace(/^\r?\n/, "") : part.text, source = info ? quoteSourceLabel(info, boundary) : "";
+    if (info?.kind === "label") {
+      const envelope = quoteTextEnvelope(body);
+      if (envelope) {
+        body = envelope.rest;
+        source = quoteSourceLabel({ kind: "separator", ...envelope }, "");
+      }
+    }
+    return /* @__PURE__ */ import_react3.default.createElement("details", { className: "dm-quoted dm-quoted-message", key: i4, open: opened++ === 0 }, /* @__PURE__ */ import_react3.default.createElement("summary", null, "\u5F15\u7528\u90AE\u4EF6 \xB7 ", ++number, /* @__PURE__ */ import_react3.default.createElement("span", null, source || "\u539F\u6587\u4FDD\u7559")), /* @__PURE__ */ import_react3.default.createElement("pre", null, /* @__PURE__ */ import_react3.default.createElement(LinkedText, { text: body })));
+  }));
 }
 function AttachmentCard({ attachment: a3, messageId }) {
   const { request, run: run3, setModal, download, act } = useMail(), ref = (0, import_react3.useRef)(null), [thumbnail, setThumbnail] = (0, import_react3.useState)(null), [failed, setFailed] = (0, import_react3.useState)(false);

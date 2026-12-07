@@ -21,12 +21,43 @@ export function addressPeople(value) {
 }
 // Confident standalone markers only: never infer a boundary from an ordinary
 // date, email address, signature rule, or mathematical greater-than sign.
-export function isQuoteBoundary(value) {
+const FLAT_ADDRESS = "[^\\s<>@]+@[^\\s<>@]+\\.[^\\s<>@]+";
+const FLAT_DATE = "\\d{4}-\\d{2}-\\d{2}(?:[T ][\\d:.]+(?:Z|[+-]\\d{2}:?\\d{2})?)?|\\d{4}年\\d{1,2}月\\d{1,2}日(?:\\s*\\d{1,2}:\\d{2}(?::\\d{2})?)?";
+const FLAT_SENDER = `(?:[^<>—–\\n]{1,80}?\\s*<${FLAT_ADDRESS}>|${FLAT_ADDRESS}(?:\\s*[,;]\\s*${FLAT_ADDRESS})*)`;
+const FLAT_MARKER = new RegExp(`^(?:[—–_-]{1,}|-{2,})\\s*(${FLAT_DATE})\\s+(${FLAT_SENDER})\\s*(?:[—–_-]{1,}|-{2,})$`, "i");
+// 部分中文客户端用「在／开 … 撰写：」或「在 … 写道：」作为引用头。
+const WRITTEN_HEADER = /^(On .{1,400}wrote:|(?:在|开).{1,400}(?:写道|寫道|撰写|撰寫)[：:])\s*$/i;
+const WEB_QUOTE_LABEL = /^-{2,}\s*(?:回复的原邮件|Original Message|原始邮件|原始郵件)\s*-{2,}$/i;
+// 引用分隔行除了用于分节，还携带可展示的日期和发件人；无法可靠解析时返回 null。
+export function quoteBoundaryInfo(value) {
   const line = String(value || "").replace(/\u00a0/g, " ").trim().replace(/[\t ]+/g, " ");
-  return /^(?:[—–_-]{1,}|-{2,})\s*\d{4}-\d{2}-\d{2}(?:[T ][\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)?\s+[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+\s*(?:[—–_-]{1,}|-{2,})$/i.test(line)
-    || /^On .{1,400}wrote:\s*$/i.test(line)
-    || /^在.{1,400}(?:写道|寫道)[：:]\s*$/.test(line)
-    || /^-{2,}\s*(?:Original Message|原始邮件|原始郵件)\s*-{2,}$/i.test(line);
+  const flat = line.match(FLAT_MARKER);
+  if (flat) return { kind: "separator", date: flat[1], sender: flat[2], raw: line };
+  if (WEB_QUOTE_LABEL.test(line)) return { kind: "label", raw: line };
+  if (WRITTEN_HEADER.test(line)) {
+    const gmail = line.match(/^On\s+(.{1,120}?)\s+<?([^\s<>@]+@[^\s<>@]+\.[^\s<>@]+)>?\s*wrote:/i);
+    if (gmail) return { kind: "written", date: gmail[1].trim(), sender: gmail[2], raw: line };
+    const chinese = line.match(/^(?:在|开)\s*(.{1,80}?)\s*[，,]\s*(?:[^<>@]{0,80}?)?<?([^\s<>@]+@[^\s<>@]+\.[^\s<>@]+)>?\s*(?:写道|寫道|撰写|撰寫)/);
+    if (chinese) return { kind: "written", date: chinese[1].trim(), sender: chinese[2], raw: line };
+    return { kind: "written", raw: line };
+  }
+  return null;
+}
+export const isQuoteBoundary = (value) => quoteBoundaryInfo(value) !== null;
+// 163 网页版把被回复邮件做成「---- 回复的原邮件 ----」表格；纯文本版本会退化成竖线行。
+const TEXT_ENVELOPE = /^\| *([^|]+?) *\| *([^|]+?) *\|[ \t]*$/;
+export function quoteTextEnvelope(body) {
+  const fields = {};
+  let rest = body, match;
+  while ((match = rest.match(/^\|[^\n]*\|[ \t]*\r?\n/))) {
+    const row = match[0].replace(/\r?\n$/, "").match(TEXT_ENVELOPE);
+    if (!row) break;
+    if (!/^(?:发件人|收件人|抄送至|抄送|日期|主题|From|To|Cc|Date|Subject)$/i.test(row[1].trim())) break;
+    fields[row[1].trim()] = row[2].trim();
+    rest = rest.slice(match[0].length);
+  }
+  const sender = fields["发件人"] || fields.From, date = fields["日期"] || fields.Date;
+  return sender || date ? { date, sender, rest } : null;
 }
 export function quotedTextSections(value) {
   const text = String(value || ""), sections = []; let offset = 0, start = 0, quoting = false;

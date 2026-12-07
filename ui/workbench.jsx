@@ -24,8 +24,8 @@ import { experienceStyle } from "./experience.mjs";
 import { reconcileState } from "./state.mjs";
 import { mailPaneSizes, assistantPaneSizes, DEFAULT_ASSISTANT_WIDTH } from "./mail-layout.mjs";
 import { downloadableAttachments } from "../src/attachments.mjs";
-import { addressPeople, displayName, personLabel, quotedTextSections, draftTextParts, textHtml, pendingDrafts } from "../src/message-format.mjs";
-import { decorateHtmlQuotes, splitReplyHtml, QUOTE_FRAME_CSS } from "./mail-quotes.mjs";
+import { addressPeople, displayName, personLabel, quotedTextSections, draftTextParts, textHtml, pendingDrafts, quoteBoundaryInfo, quoteTextEnvelope } from "../src/message-format.mjs";
+import { decorateHtmlQuotes, splitReplyHtml, QUOTE_FRAME_CSS, quoteSourceLabel } from "./mail-quotes.mjs";
 import { scheduledInstant, sendTimeLabel } from "../src/send-options.mjs";
 import { initialSendFeedback, sendFeedback } from "./send-feedback.mjs";
 
@@ -560,8 +560,16 @@ function safeQuoteDocument(html) {
 }
 function LinkedText({ text }) { return text.split(/(https?:\/\/[^\s<>]+)/gi).map((part, i) => /^https?:\/\//i.test(part) && URL.canParse(part) ? <a key={i} href={part} target="_blank" rel="noopener noreferrer">{part}</a> : part); }
 function PlainMail({ text }) {
-  let number = 0;
-  return <>{quotedTextSections(text).map((part, i) => part.quoted ? <details className="dm-quoted dm-quoted-message" key={i} open><summary>引用邮件 · {++number}<span>原文保留</span></summary><pre><LinkedText text={part.text} /></pre></details> : <pre key={i}><LinkedText text={part.text} /></pre>)}</>;
+  let number = 0, opened = 0;
+  return <>{quotedTextSections(text).map((part, i) => {
+    if (!part.quoted) return <pre key={i}><LinkedText text={part.text} /></pre>;
+    const boundary = part.text.match(/^[^\n]*/)?.[0] || "", info = quoteBoundaryInfo(boundary);
+    let body = info ? part.text.slice(boundary.length).replace(/^\r?\n/, "") : part.text, source = info ? quoteSourceLabel(info, boundary) : "";
+    // 163 网页版引用的纯文本版本把邮件头退化成「| 发件人 | … |」表格；头部信息移到卡片标题。
+    if (info?.kind === "label") { const envelope = quoteTextEnvelope(body); if (envelope) { body = envelope.rest; source = quoteSourceLabel({ kind: "separator", ...envelope }, ""); } }
+    // 第一层引用保持展开，更早的历史默认收起，与 HTML 阅读区一致。
+    return <details className="dm-quoted dm-quoted-message" key={i} open={opened++ === 0}><summary>引用邮件 · {++number}<span>{source || "原文保留"}</span></summary><pre><LinkedText text={body} /></pre></details>;
+  })}</>;
 }
 
 function AttachmentCard({ attachment: a, messageId }) {

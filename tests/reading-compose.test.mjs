@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { displayName, personLabel, addressPeople, splitQuotedText, quotedTextSections, isQuoteBoundary, quoteBoundaryInfo, quoteTextEnvelope, pendingDrafts } from "../src/message-format.mjs";
+import { displayName, personLabel, addressPeople, splitQuotedText, quotedTextSections, isQuoteBoundary, quoteBoundaryInfo, quoteTextEnvelope, pendingDrafts, textHtml, keepBlankLines } from "../src/message-format.mjs";
 import { scheduledInstant } from "../src/send-options.mjs";
 import { validateAddresses } from "../src/util.mjs";
 import { MailService } from "../src/service.mjs";
@@ -76,6 +76,41 @@ test("flat timestamp/email reply separators split every quoted mail without dele
 test("send time conversion handles zones and rejects DST gaps, repeated hours and invalid dates", () => {
   assert.equal(scheduledInstant("2026-11-06T09:00", "Asia/Shanghai"), "2026-11-06T01:00:00.000Z");
   for (const [local, zone] of [["2026-03-08T02:30", "America/New_York"], ["2026-11-01T01:30", "America/New_York"], ["bad", "UTC"], ["2026-11-06T09:00", "Bad/Zone"]]) assert.throws(() => scheduledInstant(local, zone));
+});
+test("blank lines become real line boxes in text-derived HTML and rich drafts, without touching quoted history", () => {
+  assert.equal(textHtml("第一行\n\n第二行"), "<p>第一行</p><p><br></p><p>第二行</p>");
+  assert.equal(textHtml("第一行\n\n\n第三行"), "<p>第一行</p><p><br></p><p><br></p><p>第三行</p>");
+  assert.equal(textHtml(""), "<p></p>"); assert.equal(textHtml("第一行\n"), "<p>第一行</p>");
+  assert.equal(keepBlankLines("<p>甲</p><p></p><p>乙</p>"), "<p>甲</p><p><br></p><p>乙</p>");
+  const quoted = '<p>新回复</p><p></p><blockquote data-mail-quote="true"><p>原文</p><p></p></blockquote>';
+  assert.equal(keepBlankLines(quoted), '<p>新回复</p><p><br></p><blockquote data-mail-quote="true"><p>原文</p><p></p></blockquote>');
+});
+test("composed blank lines survive draft save, send preview and outgoing MIME", async (t) => {
+  const { service } = await fixture(t);
+  const draft = service.saveDraft({ accountId: "me", to: "client@example.invalid", subject: "空行", html: "<p>第一行</p><p></p><p>第二行</p>", text: "第一行\n\n\n\n第二行" });
+  assert.match(draft.html, /<p>第一行<\/p><p><br><\/p><p>第二行<\/p>/);
+  const preview = service.preview("send", { draftId: draft.id, scheduledAt: null }, human);
+  assert.match(preview.details.html, /<p><br><\/p>/);
+  const mime = await composeDraft(service.store.get("drafts", draft.id), service.account("me"), () => {}), parsed = await simpleParser(mime.raw);
+  assert.match(parsed.html, /<p>第一行<\/p><p><br><\/p><p>第二行<\/p>/);
+});
+test("reply scope switch reuses the same draft, keeps written content and quoted history", async (t) => {
+  const { service } = await fixture(t);
+  service.store.put("folders", { id: "inbox", accountId: "me", path: "INBOX" });
+  const message = service.store.upsertMessage({ accountId: "me", folderId: "inbox", uid: 1, uidValidity: "1", messageId: "<scope@example.invalid>", from: [{ name: "客户", address: "client@example.invalid" }], to: [{ address: "team@example.invalid" }], cc: [{ address: "cc@example.invalid" }], subject: "scope", text: "原信", html: "<p>原信</p>", attachments: [], bodyLoaded: true, date: "2026-11-05T07:00:00Z" });
+  let draft = await service.invoke({ action: "drafts.reply", id: message.id, mode: "replyAll" }, human);
+  assert.equal(draft.replyMode, "replyAll");
+  assert.deepEqual(draft.to.map((a) => a.address), ["client@example.invalid"]);
+  assert.deepEqual(draft.cc.map((a) => a.address).sort(), ["cc@example.invalid", "team@example.invalid"]);
+  assert.ok(!draft.html.startsWith("<p></p>"), "没有签名时不应先出现空段落");
+  assert.match(draft.html, /<blockquote data-mail-quote="true">/);
+  draft = service.saveDraft({ ...draft, text: draft.text.replace("原信", "我的回复"), html: draft.html.replace("<blockquote", "<p>我的回复</p><p></p><blockquote") });
+  const switched = await service.invoke({ action: "drafts.reply", id: message.id, mode: "reply", draftId: draft.id }, human);
+  assert.equal(switched.id, draft.id); assert.equal(switched.replyMode, "reply");
+  assert.deepEqual(switched.to.map((a) => a.address), ["client@example.invalid"]); assert.equal(switched.cc.length, 0);
+  assert.match(switched.text, /我的回复/); assert.match(switched.html, /<p>我的回复<\/p><p><br><\/p><blockquote data-mail-quote="true">/);
+  const restored = await service.invoke({ action: "drafts.reply", id: message.id, mode: "replyAll", draftId: draft.id }, human);
+  assert.equal(restored.replyMode, "replyAll"); assert.equal(restored.cc.length, 2);
 });
 test("reply preserves HTML and text history in sent MIME; drafting AI receives only new text", async (t) => {
   const { service } = await fixture(t);

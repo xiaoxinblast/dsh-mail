@@ -18,7 +18,7 @@ import { FOLDER_SORTS, sentFolders } from "./folders.mjs";
 import { validateRule, matches } from "./rules.mjs";
 import { id, now, digest, errorInfo, requireValue, cleanFilename, inside, bounded, validateAddresses, addresses } from "./util.mjs";
 import packageInfo from "../package.json" with { type: "json" };
-import { draftTextParts, textHtml } from "./message-format.mjs";
+import { draftTextParts, keepBlankLines, textHtml } from "./message-format.mjs";
 import { downloadableAttachments } from "./attachments.mjs";
 
 const SAFE_RESOURCES = new Set(["tasks", "contacts", "calendars", "signatures", "templates", "saved-searches", "labels"]);
@@ -390,10 +390,11 @@ export class MailService {
     const accountId = input.accountId || previous?.accountId || preferredAccount(this.store.list("accounts"), this.settings())?.id;
     requireValue(accountId, "ACCOUNT_REQUIRED", "请先连接并启用邮箱。");
     const account = this.account(accountId), signature = account.signatureId ? this.store.get("signatures", account.signatureId) : null;
-    const allowed = ["to", "cc", "bcc", "subject", "text", "html", "attachments", "inReplyTo", "references", "sourceMessageId", "requestReceipt", "ical", "icalMethod", "followUpAt", "scheduledAt", "sendTimeZone", "quotedText", "editorMode"];
+    const allowed = ["to", "cc", "bcc", "subject", "text", "html", "attachments", "inReplyTo", "references", "sourceMessageId", "requestReceipt", "ical", "icalMethod", "followUpAt", "scheduledAt", "sendTimeZone", "quotedText", "editorMode", "replyMode"];
     const next = { editorMode: this.settings().composeFormat, ...previous, accountId, id: input.id || id(), status: "draft" };
     if (!previous && input.text === undefined && input.html === undefined) { next.text = !signature?.deleted ? signature?.text || "" : ""; next.html = !signature?.deleted ? signature?.html || "" : ""; }
     for (const key of allowed) if (input[key] !== undefined) next[key] = input[key];
+    if (next.html) next.html = keepBlankLines(next.html);
     requireValue(["rich", "plain"].includes(next.editorMode), "INVALID_DRAFT", "草稿编辑格式无效。");
     requireValue(next.quotedText === undefined || typeof next.quotedText === "string", "INVALID_DRAFT", "引用内容格式无效。");
     if (next.scheduledAt) requireValue(typeof next.scheduledAt === "string" && /(?:Z|[+-]\d\d:\d\d)$/.test(next.scheduledAt) && Number.isFinite(Date.parse(next.scheduledAt)), "INVALID_SEND_TIME", "定时发送必须包含有效日期和时区。");
@@ -401,15 +402,22 @@ export class MailService {
     next.attachments = (next.attachments || []).map((a) => { const stored = this.store.get("attachments", a.id); requireValue(stored, "ATTACHMENT_NOT_FOUND", "附件不存在，请重新选择。"); return { id: stored.id, filename: cleanFilename(a.filename || stored.filename), size: stored.size, contentType: stored.contentType, cid: a.cid || null }; });
     return draftView(this.store.put("drafts", next, input.revision));
   }
-  async replyDraft({ id: messageId, mode = "reply", accountId }) {
+  async replyDraft({ id: messageId, mode = "reply", accountId, draftId }) {
     const m = await this.loadMessage(messageId), account = this.account(accountId || m.accountId), mine = new Set(this.store.list("accounts").filter((a) => !a.deleted).map((a) => String(a.email).toLowerCase())), isMine = (a) => mine.has(String(a?.address || "").toLowerCase());
     // 回复自己发出的邮件时原发件人是自己；改用原收件人，避免默认把自己填成收件人。
     const primary = (mode === "forward" ? [] : m.replyTo?.length ? m.replyTo : m.from) || [], others = primary.filter((a) => !isMine(a)), originalRecipients = (m.to || []).filter((a) => !isMine(a));
     const to = mode === "forward" ? [] : others.length ? others : originalRecipients.length ? originalRecipients : primary;
     const cc = mode === "replyAll" ? [...(m.to || []), ...(m.cc || [])].filter((a) => !isMine(a) && !to.some((t) => String(t.address).toLowerCase() === String(a.address).toLowerCase())) : [];
+    // 写信页 AI 工具条可切换「回复全部／仅回复发件人」：沿用同一草稿，只更新收件范围，保留已写内容与引用。
+    if (draftId) {
+      const draft = this.store.get("drafts", draftId);
+      requireValue(draft && draft.sourceMessageId === m.id && ["draft", "failed", "needs-confirmation"].includes(draft.status), "DRAFT_NOT_FOUND", "回复草稿不存在或不可编辑。");
+      return this.saveDraft({ id: draft.id, accountId: draft.accountId, to, cc, replyMode: mode });
+    }
     const signature = account.signatureId ? this.store.get("signatures", account.signatureId) : null;
     const heading = `—— ${m.date} ${m.from.map((a) => a.address).join(", ")} ——`, signatureText = !signature?.deleted ? signature?.text || "" : "";
-    return this.saveDraft({ accountId: account.id, to, cc, subject: `${mode === "forward" ? "Fwd" : "Re"}: ${m.subject}`, text: `${signatureText}\n\n${heading}\n${m.text || ""}`, quotedText: `${heading}\n${m.text || ""}`, html: `${!signature?.deleted && signature?.html || textHtml(signatureText)}<blockquote data-mail-quote="true">${textHtml(heading)}${m.html || textHtml(m.text)}</blockquote>`, inReplyTo: mode === "forward" ? undefined : m.messageId, references: mode === "forward" ? [] : [...(m.references || []), ...(m.messageId ? [m.messageId] : [])], sourceMessageId: m.id, attachments: m.attachments.filter((a) => mode === "forward" || a.cid).map(({ id, filename, cid }) => ({ id, filename, cid })) });
+    const signatureHtml = !signature?.deleted ? signature?.html || (signatureText ? textHtml(signatureText) : "") : "";
+    return this.saveDraft({ accountId: account.id, to, cc, replyMode: mode, subject: `${mode === "forward" ? "Fwd" : "Re"}: ${m.subject}`, text: `${signatureText}\n\n${heading}\n${m.text || ""}`, quotedText: `${heading}\n${m.text || ""}`, html: `${signatureHtml}<blockquote data-mail-quote="true">${textHtml(heading)}${m.html || textHtml(m.text)}</blockquote>`, inReplyTo: mode === "forward" ? undefined : m.messageId, references: mode === "forward" ? [] : [...(m.references || []), ...(m.messageId ? [m.messageId] : [])], sourceMessageId: m.id, attachments: m.attachments.filter((a) => mode === "forward" || a.cid).map(({ id, filename, cid }) => ({ id, filename, cid })) });
   }
   previewFingerprint(kind, payload) {
     if (kind === "send") { const d = this.store.get("drafts", payload.draftId); requireValue(d, "DRAFT_NOT_FOUND", "草稿不存在。"); return digest({ draft: d, account: sendIdentity(this.account(d.accountId)), scheduledAt: payload.scheduledAt }); }

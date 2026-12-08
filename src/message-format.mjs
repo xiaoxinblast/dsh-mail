@@ -81,5 +81,15 @@ export function draftTextParts(draft) {
   return splitQuotedText(text); // Older replies have no stored boundary.
 }
 export const escapeHtml = (value) => String(value || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-export const textHtml = (value) => `<p>${escapeHtml(value).replace(/\n/g, "</p><p>")}</p>`;
+// 空的 <p></p> 在浏览器和邮件客户端里高度为 0；空行要写成 <p><br></p>，按两次回车留出的空行才不会消失。
+export const textHtml = (value) => {
+  const text = String(value || "").replace(/\r\n?/g, "\n").replace(/\n+$/, "");
+  if (!text) return "<p></p>";
+  return text.split("\n").map((line) => line.trim() ? `<p>${escapeHtml(line)}</p>` : "<p><br></p>").join("");
+};
+// 富文本草稿用空的 <p></p> 表示空行；补一个 <br> 保住空行。引用原文（data-mail-quote）保持原样。
+export const keepBlankLines = (html) => {
+  const value = String(html || ""), quote = value.search(/<blockquote\b[^>]*\bdata-mail-quote\b/i), compose = quote < 0 ? value : value.slice(0, quote);
+  return compose.replace(/<p(\s[^>]*)?>\s*<\/p>/gi, "<p$1><br></p>") + (quote < 0 ? "" : value.slice(quote));
+};
 export const pendingDrafts = (drafts) => drafts.filter((d) => !["sent", "discarded"].includes(d.status));

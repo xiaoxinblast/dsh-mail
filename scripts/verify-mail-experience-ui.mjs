@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { DateTime } from "luxon";
 import { MailService } from "../src/service.mjs";
 import { normalizeAccount, composeDraft } from "../src/mail.mjs";
+import { keepBlankLines, lineBlocks } from "../src/message-format.mjs";
 import { simpleParser } from "mailparser";
 const cache = resolve(".cache"); await mkdir(cache, { recursive: true });
 const directory = await mkdtemp(join(cache, "experience-ui-"));
@@ -268,7 +269,7 @@ try {
   const formatted = service.store.get("drafts", attachmentDraft.id);
   assert.match(formatted.html, /font-family: Arial/); assert.match(formatted.html, /font-size: 20px/); assert.match(formatted.html, /color: rgb\(185, 28, 28\)/); assert.match(formatted.html, /background-color: rgb\(255, 242, 168\)/);
   const mime = await composeDraft(formatted, service.account("me"), (id) => service.ensureAttachment(id));
-  const delivered = await simpleParser(mime.raw); assert.equal(delivered.html, formatted.html); assert.equal(delivered.attachments.length, 1);
+  const delivered = await simpleParser(mime.raw); assert.equal(delivered.html, lineBlocks(keepBlankLines(formatted.html)), "发出的 HTML 只用无段落边距的行块重排，字体/颜色/高亮等格式保持不变"); assert.equal(delivered.attachments.length, 1);
   await shot("formatting-colors-light");
   await composer.getByRole("button", { name: "← 关闭", exact: true }).click();
   await root.locator("button.dm-message").filter({ hasText: "[验收] 手工新草稿" }).click();

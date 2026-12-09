@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { displayName, personLabel, addressPeople, splitQuotedText, quotedTextSections, isQuoteBoundary, quoteBoundaryInfo, quoteTextEnvelope, pendingDrafts, textHtml, keepBlankLines } from "../src/message-format.mjs";
+import { displayName, personLabel, addressPeople, splitQuotedText, quotedTextSections, isQuoteBoundary, quoteBoundaryInfo, quoteTextEnvelope, pendingDrafts, textHtml, keepBlankLines, lineBlocks } from "../src/message-format.mjs";
 import { scheduledInstant } from "../src/send-options.mjs";
 import { validateAddresses } from "../src/util.mjs";
 import { MailService } from "../src/service.mjs";
@@ -84,6 +84,10 @@ test("blank lines become real line boxes in text-derived HTML and rich drafts, w
   assert.equal(keepBlankLines("<p>甲</p><p></p><p>乙</p>"), "<p>甲</p><p><br></p><p>乙</p>");
   const quoted = '<p>新回复</p><p></p><blockquote data-mail-quote="true"><p>原文</p><p></p></blockquote>';
   assert.equal(keepBlankLines(quoted), '<p>新回复</p><p><br></p><blockquote data-mail-quote="true"><p>原文</p><p></p></blockquote>');
+  // 发出的邮件用不带默认边距的 <div> 逐行承载，空行不会因客户端段落边距被撑成两行；引用原文保持原样。
+  assert.equal(lineBlocks('<p>甲</p><p><br></p><p>乙</p>'), '<div>甲</div><div><br></div><div>乙</div>');
+  assert.equal(lineBlocks('<p style="color:red">甲</p><ul><li><p>乙</p></li></ul>'), '<div style="color:red">甲</div><ul><li><div>乙</div></li></ul>');
+  assert.equal(lineBlocks(keepBlankLines(quoted)), '<div>新回复</div><div><br></div><blockquote data-mail-quote="true"><p>原文</p><p></p></blockquote>');
 });
 test("composed blank lines survive draft save, send preview and outgoing MIME", async (t) => {
   const { service } = await fixture(t);
@@ -92,7 +96,10 @@ test("composed blank lines survive draft save, send preview and outgoing MIME", 
   const preview = service.preview("send", { draftId: draft.id, scheduledAt: null }, human);
   assert.match(preview.details.html, /<p><br><\/p>/);
   const mime = await composeDraft(service.store.get("drafts", draft.id), service.account("me"), () => {}), parsed = await simpleParser(mime.raw);
-  assert.match(parsed.html, /<p>第一行<\/p><p><br><\/p><p>第二行<\/p>/);
+  assert.match(parsed.html, /<div>第一行<\/div><div><br><\/div><div>第二行<\/div>/, "发出的正文应使用无段落边距的行块，空行只占一行");
+  assert.doesNotMatch(parsed.html.split(/<blockquote/i)[0], /<p[\s>]/, "撰写部分不应残留会被客户端加边距的 <p>");
+  // 空行数量：一行正文 + 一个空行 + 一行正文，不应被撑成两行。
+  assert.equal((parsed.html.match(/<br>/g) || []).length, 1);
 });
 test("reply scope switch reuses the same draft, keeps written content and quoted history", async (t) => {
   const { service } = await fixture(t);

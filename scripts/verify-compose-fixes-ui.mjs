@@ -1,4 +1,4 @@
-// 本轮修复的界面验收：邮件列表顶部「只看未读」筛选、写信空行在预览里保留、AI 回复默认回复全部并可切换收件范围。
+// 本轮修复的界面验收：未读筛选、写信与预览的行距/空行一致（含模板与 AI 写入）、AI 回复默认回复全部并可切换收件范围。
 // 独立合成数据库 + 真实 React App；不启动日常 Host，不读写用户邮箱数据。
 import { chromium, expect } from "@playwright/test";
 import assert from "node:assert/strict";
@@ -23,6 +23,7 @@ const seed = [
 for (const [index, message] of seed.entries()) service.store.upsertMessage({ id: message.id, accountId: "demo", folderId: "inbox", uid: index + 1, uidValidity: "1", messageId: `<${message.id}@review.invalid>`, date: new Date(Date.UTC(2026, 11, 3, 3, index)).toISOString(), subject: message.subject, text: `${message.subject}的合成正文。`, html: `<p>${message.subject}的合成正文。</p>`, bodyLoaded: true, from: [{ name: "客户", address: "client@example.invalid" }], to: [{ address: "me@example.invalid" }], cc: [], attachments: [], flags: message.seen ? ["\\Seen"] : [], ...message });
 // 合成 AI：只验证界面把生成内容写回草稿，不联网、不调用真实模型。
 service.ai = async () => ({ text: "感谢联系。\n\n这是 AI 生成的回复。" });
+await service.invoke({ action: "resources.save", kind: "templates", value: { name: "行距验收模板", text: "模板第一行\n\n模板第二行", subject: "" } }, { kind: "human" });
 await service.invoke({ action: "settings.save", value: { theme: "light", pageSize: 50 } }, { kind: "human" });
 service.start();
 
@@ -45,6 +46,15 @@ try {
   page.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });
   const root = () => page.locator(".dsh-mail");
   const shot = async (name) => { await page.waitForTimeout(150); await page.screenshot({ path: `.cache/screenshots/compose-fixes-${name}.png` }); };
+  // 行距验收：编辑器段落与预览行块的字体、行高、段间距必须一致。
+  const measureEditor = () => page.locator(".dm-editor .ProseMirror").evaluate((root) => [...root.querySelectorAll(":scope > p")].map((p) => { const r = p.getBoundingClientRect(), s = getComputedStyle(p); return { html: p.innerHTML, height: +r.height.toFixed(1), top: +r.top.toFixed(1), fontSize: s.fontSize, lineHeight: s.lineHeight, marginTop: s.marginTop }; }));
+  const measurePreview = () => page.frameLocator(".dm-send-body iframe").locator("body").evaluate((body) => [...body.children].map((el) => { const r = el.getBoundingClientRect(), s = getComputedStyle(el); return { tag: el.tagName, html: el.innerHTML, height: +r.height.toFixed(1), top: +r.top.toFixed(1), fontSize: s.fontSize, lineHeight: s.lineHeight, marginTop: s.marginTop }; }));
+  const pitches = (blocks) => blocks.slice(1).map((block, i) => +(block.top - blocks[i].top).toFixed(1));
+  const samePitches = (editorPitches, previewPitches, expected) => {
+    assert.ok(editorPitches.length >= 1 && previewPitches.length >= editorPitches.length, `行数不足 ${JSON.stringify({ editorPitches, previewPitches })}`);
+    for (const pitch of editorPitches) assert.ok(Math.abs(pitch - expected) < 0.6, `编辑器行距应为 ${expected}px，实际 ${JSON.stringify(editorPitches)}`);
+    for (const pitch of previewPitches.slice(0, editorPitches.length)) assert.ok(Math.abs(pitch - expected) < 0.6, `预览行距应与编辑器一致 ${expected}px，实际 ${JSON.stringify(previewPitches)}`);
+  };
   await page.goto(url);
   await root().waitFor();
   await page.waitForTimeout(700);
@@ -66,7 +76,7 @@ try {
   await expect(unreadFilter).toHaveAttribute("aria-pressed", "false");
   checks.push("列表顶部「只看未读」把当前视图筛到 2 封未读，再点「显示全部」恢复 5 封");
 
-  // 2. 写信按两次回车留空行：保存后的草稿、发送预览都保留这一行。
+  // 2. 写信按两次回车留空行：编辑器和发送预览的行距、空行高度完全一致。
   await page.getByRole("button", { name: "写邮件" }).click();
   await page.getByLabel("收件人").fill("client@example.invalid");
   await page.getByLabel("主题").fill("空行验收");
@@ -80,20 +90,56 @@ try {
   const composeDraft = service.store.list("drafts").find((d) => d.subject === "空行验收");
   assert.ok(composeDraft, "应保存空行验收草稿");
   assert.match(composeDraft.html, /<p>第一行<\/p><p><br><\/p><p>第二行<\/p>/, `保存的草稿应保留空行 ${composeDraft.html}`);
+  assert.equal(composeDraft.text, ["第一行", "", "第二行"].join(String.fromCharCode(10)), `纯文本版本不一致`);
+  const typedEditor = await measureEditor();
+  assert.equal(typedEditor.length, 3, `编辑器应有 3 个段落 ${JSON.stringify(typedEditor)}`);
+  assert.ok(typedEditor.every((block) => Math.abs(block.height - 23.8) < 0.6), `空段落只应占一行 ${JSON.stringify(typedEditor.map((b) => b.height))}`);
+  assert.deepEqual(pitches(typedEditor), [23.8, 23.8]);
   await page.getByRole("button", { name: "预览并发送 →" }).click();
   const preview = page.locator(".dm-send-preview");
   await expect(preview).toBeVisible();
   await page.waitForTimeout(800);
-  const lines = await page.frameLocator(".dm-send-body iframe").locator("body").evaluate(() => [...document.querySelectorAll("p")].map((p) => ({ html: p.outerHTML, height: p.getBoundingClientRect().height, top: p.getBoundingClientRect().top })));
-  assert.ok(lines.length >= 3, `预览应有 3 个段落 ${JSON.stringify(lines)}`);
-  const blank = lines.find((line) => line.html === "<p><br></p>");
-  assert.ok(blank && blank.height > 10, `预览里的空行应有真实高度 ${JSON.stringify(lines)}`);
-  const gap = lines.at(-1).top - lines[0].top;
-  assert.ok(gap > 60, `两行正文之间应空出一行 ${gap}`);
+  const typedPreview = (await measurePreview()).slice(0, 3);
+  assert.deepEqual(typedPreview.map((block) => block.tag), ["DIV", "DIV", "DIV"], `预览正文应使用无段落边距的行块 ${JSON.stringify(typedPreview)}`);
+  assert.ok(typedPreview.every((block) => Math.abs(block.height - 23.8) < 0.6), `预览空行也只应占一行 ${JSON.stringify(typedPreview.map((b) => b.height))}`);
+  samePitches(pitches(typedEditor), pitches(typedPreview), 23.8);
   await shot("preview-blank-line");
   await page.getByRole("button", { name: "取消操作" }).click();
   await expect(preview).toHaveCount(0);
-  checks.push("写信时空行在草稿里保存为 <p><br></p>，发送预览中空行高度为真实一行");
+  checks.push("写信与发送预览行距一致（每行 23.8px），按两次回车只空一行，草稿纯文本也是单个空行");
+
+  // 3. 模板和 AI 写进来的空行同样只占一行，预览与编辑器一致。
+  await page.getByRole("button", { name: "写邮件" }).click();
+  await page.getByLabel("收件人").fill("client@example.invalid");
+  await page.getByLabel("主题").fill("模板与 AI 行距");
+  await page.locator("summary[aria-label='模板与签名']").click();
+  await page.getByLabel("插入模板").selectOption({ label: "行距验收模板" });
+  await page.waitForTimeout(600);
+  const templateEditor = await measureEditor();
+  assert.equal(templateEditor.length, 3, `模板应写入 3 个段落 ${JSON.stringify(templateEditor)}`);
+  assert.ok(templateEditor.every((block) => Math.abs(block.height - 23.8) < 0.6), `模板空行只应占一行 ${JSON.stringify(templateEditor.map((b) => b.height))}`);
+  assert.deepEqual(pitches(templateEditor), [23.8, 23.8]);
+  await page.getByRole("button", { name: "AI 写信", exact: true }).click();
+  await expect(page.locator(".dm-ai-toolbar")).toBeVisible();
+  await page.locator(".dm-ai-toolbar button", { hasText: "生成" }).click();
+  await expect(editor).toContainText("这是 AI 生成的回复");
+  await page.waitForTimeout(400);
+  const aiEditor = await measureEditor();
+  assert.equal(aiEditor.length, 3, `AI 正文应有 3 个段落 ${JSON.stringify(aiEditor)}`);
+  assert.ok(aiEditor.every((block) => Math.abs(block.height - 23.8) < 0.6), `AI 正文的空行只应占一行 ${JSON.stringify(aiEditor.map((b) => b.height))}`);
+  assert.deepEqual(pitches(aiEditor), [23.8, 23.8]);
+  await shot("template-ai-compose");
+  await page.getByRole("button", { name: "预览并发送 →" }).click();
+  await expect(preview).toBeVisible();
+  await page.waitForTimeout(800);
+  const aiPreview = (await measurePreview()).slice(0, 3);
+  samePitches(pitches(aiEditor), pitches(aiPreview), 23.8);
+  await shot("template-ai-lines");
+  await page.getByRole("button", { name: "取消操作" }).click();
+  await expect(preview).toHaveCount(0);
+  await page.locator(".dm-composer").getByRole("button", { name: "← 关闭" }).click();
+  await page.waitForTimeout(500);
+  checks.push("模板与 AI 写进来的空行在编辑器和预览里都只占一行，行距与手工输入一致");
 
   // 3. AI 回复默认回复全部，写信页 AI 工具条可切到仅回复发件人且不丢正文。
   await root().locator(".dm-message-row", { hasText: "需要回复的邮件" }).locator("button.dm-message").click();

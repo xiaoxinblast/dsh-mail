@@ -92,4 +92,10 @@ export const keepBlankLines = (html) => {
   const value = String(html || ""), quote = value.search(/<blockquote\b[^>]*\bdata-mail-quote\b/i), compose = quote < 0 ? value : value.slice(0, quote);
   return compose.replace(/<p(\s[^>]*)?>\s*<\/p>/gi, "<p$1><br></p>") + (quote < 0 ? "" : value.slice(quote));
 };
+// 邮件客户端会给 <p> 加段落边距，空行会被撑成两行；本次撰写部分改用没有默认边距的 <div> 逐行承载，
+// 这样写信界面、发送预览和对方收到的行距一致，空一行就是一行。引用原文保持原样。
+export const lineBlocks = (html) => {
+  const value = String(html || ""), quote = value.search(/<blockquote\b[^>]*\bdata-mail-quote\b/i), compose = quote < 0 ? value : value.slice(0, quote);
+  return compose.replace(/<p(\s[^>]*)?>/gi, "<div$1>").replace(/<\/p>/gi, "</div>") + (quote < 0 ? "" : value.slice(quote));
+};
 export const pendingDrafts = (drafts) => drafts.filter((d) => !["sent", "discarded"].includes(d.status));

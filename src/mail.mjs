@@ -5,7 +5,7 @@ import { simpleParser } from "mailparser";
 import { mkdir, writeFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { addresses, cleanFilename, digest, headerSafe, id, now, requireValue, validateAddresses } from "./util.mjs";
-import { keepBlankLines } from "./message-format.mjs";
+import { keepBlankLines, lineBlocks } from "./message-format.mjs";
 import packageInfo from "../package.json" with { type: "json" };
 
 export const PROVIDERS = {
@@ -141,7 +141,7 @@ export async function composeDraft(draft, account, loadAttachment) {
   for (const item of draft.attachments || []) { const a = await loadAttachment(item.id); attachments.push({ filename: cleanFilename(item.filename || a.filename), content: await readFile(a.path), contentType: a.contentType, ...(item.cid ? { cid: headerSafe(item.cid) } : {}) }); }
   const messageId = draft.messageId || `<${id()}@${account.email.split("@")[1]}>`;
   const cids = new Set((draft.attachments || []).map((a) => a.cid).filter(Boolean));
-  const html = keepBlankLines(draft.html || "").replace(/<img\b[^>]*>/gi, (tag) => { const cid = tag.match(/\balt="cid:([^"<>]+)"/i)?.[1]; return cid && cids.has(cid) ? tag.replace(/\bsrc="[^"]*"/i, `src="cid:${cid}"`) : tag; });
+  const html = lineBlocks(keepBlankLines(draft.html || "")).replace(/<img\b[^>]*>/gi, (tag) => { const cid = tag.match(/\balt="cid:([^"<>]+)"/i)?.[1]; return cid && cids.has(cid) ? tag.replace(/\bsrc="[^"]*"/i, `src="cid:${cid}"`) : tag; });
   const raw = await new MailComposer({ from: { name: headerSafe(account.name), address: account.email }, to, cc, bcc, subject: headerSafe(draft.subject), text: draft.text || "", html: html || undefined, messageId, date: new Date(), inReplyTo: headerSafe(draft.inReplyTo) || undefined, references: draft.references?.map(headerSafe) || undefined, headers: draft.requestReceipt ? { "Disposition-Notification-To": account.email } : {}, attachments, ...(draft.ical ? { icalEvent: { method: draft.icalMethod || "REQUEST", content: draft.ical } } : {}), disableFileAccess: true, disableUrlAccess: true }).compile().build();
   return { raw, messageId, envelope: { from: account.email, to: [...to, ...cc, ...bcc].map((x) => x.address) } };
 }

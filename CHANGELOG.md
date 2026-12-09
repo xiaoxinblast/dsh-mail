@@ -1,3 +1,10 @@
+# 0.1.44 — 2026-12-09
+
+- 修复「查看邮件」界面没有跟随行距修复：阅读界面此前直接按邮件存储的 HTML 显示，旧版本（0.1.41 及以前）发出的邮件带 `<p>` 段落边距，所以在阅读页里看起来还是空两行。现在打开本机写并发出的邮件（含「已发送」副本、其他文件夹里的同一封邮件副本）时，正文按写信界面的逐行块显示——空一行就是一行、行距与写信/预览一致；引用原文仍显示为引用卡片。是否本机撰写按已发送草稿的 Message-ID 判断，别人发来的邮件保持发送方原格式不动。
+- `scripts/verify-compose-fixes-ui.mjs` 新增第 4 组检查：旧版本发出的邮件在阅读界面逐行显示（每行 23.1px、空行只占一行、引用卡片保留），收到的邮件不被改写；本轮 7 组检查全部通过，页面错误为 0。
+- 回归：`verify-mail-experience-ui.mjs` 12 组、`verify-mail-review-ui.mjs` 7 组、`verify-mail-open-preview-ui.mjs` 3 组、`verify-read-feedback-ui.mjs` 4 组全部通过，页面错误为 0。
+- 完整 152 项测试通过（150 通过、0 失败、2 项环境检查跳过）；`npm ci`、`npm run build`、`npm run check`、`npm pack --dry-run`、`npm audit --omit=dev --audit-level=high` 通过，版本与锁文件均为 0.1.44。
+
 # 0.1.43 — 2026-12-09
 
 - 升级 DOMPurify 3.4.17 → 3.5.1：GitHub 安全公告（GHSA-qm7q-q8h9-jg8q、GHSA-hrxw-jjj6-2g2j）标记 3.4.18 及更早版本存在 SAFE_FOR_TEMPLATES 绕过，`npm audit --omit=dev --audit-level=high` 因此从 12 月 7 日起判为 1 个高危漏洞。本应用没有开启 SAFE_FOR_TEMPLATES，仍按安全审计要求升级到 3.5.1，`npm audit` 恢复 0 漏洞。

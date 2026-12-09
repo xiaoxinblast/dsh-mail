@@ -1,4 +1,4 @@
-// 本轮修复的界面验收：未读筛选、写信与预览的行距/空行一致（含模板与 AI 写入）、AI 回复默认回复全部并可切换收件范围。
+// 本轮修复的界面验收：未读筛选；写信、预览、阅读本机发出的旧邮件行距/空行一致（含模板与 AI 写入）；AI 回复默认回复全部并可切换收件范围。
 // 独立合成数据库 + 真实 React App；不启动日常 Host，不读写用户邮箱数据。
 import { chromium, expect } from "@playwright/test";
 import assert from "node:assert/strict";
@@ -21,6 +21,10 @@ const seed = [
   { id: "mail-read-2", subject: "已读通知", seen: true }
 ];
 for (const [index, message] of seed.entries()) service.store.upsertMessage({ id: message.id, accountId: "demo", folderId: "inbox", uid: index + 1, uidValidity: "1", messageId: `<${message.id}@review.invalid>`, date: new Date(Date.UTC(2026, 11, 3, 3, index)).toISOString(), subject: message.subject, text: `${message.subject}的合成正文。`, html: `<p>${message.subject}的合成正文。</p>`, bodyLoaded: true, from: [{ name: "客户", address: "client@example.invalid" }], to: [{ address: "me@example.invalid" }], cc: [], attachments: [], flags: message.seen ? ["\\Seen"] : [], ...message });
+// 阅读界面验收数据：旧版本发出的邮件（段落 + 空行）及其对应的已发送草稿；收到的邮件保持原样。
+const sentHtml = "<p>第一行</p><p><br></p><p>第二行</p><p><br></p><p>第三行</p><blockquote data-mail-quote=\"true\"><p>—— 2026-12-09T09:00:00.000Z client@example.invalid ——</p><p>引用原文</p></blockquote>";
+service.store.upsertMessage({ id: "mail-sent-old", accountId: "demo", folderId: "sent", uid: 1, uidValidity: "1", messageId: "<sent-old@review.invalid>", date: new Date(Date.UTC(2026, 11, 3, 4, 0)).toISOString(), subject: "Re: 阅读排版验收", text: "第一行\n\n第二行\n\n第三行", html: sentHtml, bodyLoaded: true, from: [{ name: "验收邮箱", address: "me@example.invalid" }], to: [{ name: "客户", address: "client@example.invalid" }], cc: [], attachments: [], flags: ["\\Seen"] });
+service.store.put("drafts", { id: "mail-sent-old-draft", accountId: "demo", status: "sent", messageId: "<sent-old@review.invalid>", subject: "Re: 阅读排版验收", text: "第一行\n\n第二行\n\n第三行", html: sentHtml, to: [{ name: "客户", address: "client@example.invalid" }] });
 // 合成 AI：只验证界面把生成内容写回草稿，不联网、不调用真实模型。
 service.ai = async () => ({ text: "感谢联系。\n\n这是 AI 生成的回复。" });
 await service.invoke({ action: "resources.save", kind: "templates", value: { name: "行距验收模板", text: "模板第一行\n\n模板第二行", subject: "" } }, { kind: "human" });
@@ -141,7 +145,32 @@ try {
   await page.waitForTimeout(500);
   checks.push("模板与 AI 写进来的空行在编辑器和预览里都只占一行，行距与手工输入一致");
 
-  // 3. AI 回复默认回复全部，写信页 AI 工具条可切到仅回复发件人且不丢正文。
+  // 4. 阅读本机发出的邮件：旧版本发出的邮件也按逐行排版显示（只空一行），收到的邮件保持发送方原样。
+  await root().locator(".dm-rail button[aria-label='已发送']").click();
+  await root().locator(".dm-message-row", { hasText: "阅读排版验收" }).locator("button.dm-message").click();
+  const sentFrame = page.frameLocator("iframe[title='邮件正文']");
+  await sentFrame.locator("body").waitFor();
+  await page.waitForTimeout(900);
+  const sentLayout = await sentFrame.locator("body").evaluate((body) => ({
+    blocks: [...body.children].map((el) => { const r = el.getBoundingClientRect(); return { tag: el.tagName, text: (el.textContent || "").trim().slice(0, 6), height: +r.height.toFixed(1), top: +r.top.toFixed(1) }; }),
+    hasQuoteCard: [...body.children].some((el) => el.tagName === "SECTION")
+  }));
+  const sentLines = sentLayout.blocks.slice(0, 5);
+  assert.deepEqual(sentLines.map((block) => block.tag), ["DIV", "DIV", "DIV", "DIV", "DIV"], `已发送邮件正文应逐行显示 ${JSON.stringify(sentLayout.blocks.slice(0, 6))}`);
+  assert.deepEqual(sentLines.map((block) => block.text), ["第一行", "", "第二行", "", "第三行"], `已发送邮件中的空行只应占一行 ${JSON.stringify(sentLines)}`);
+  assert.ok(sentLines.every((block) => Math.abs(block.height - 23.1) < 1), `已发送邮件行高应与阅读界面一致 ${JSON.stringify(sentLines.map((b) => b.height))}`);
+  assert.ok(sentLayout.hasQuoteCard, "已发送邮件的引用原文仍应显示为引用卡片");
+  await shot("read-sent-tight");
+  await root().locator(".dm-rail button[aria-label='邮件']").click();
+  await root().locator(".dm-message-row", { hasText: "已经读过的历史记录" }).locator("button.dm-message").click();
+  const receivedFrame = page.frameLocator("iframe[title='邮件正文']");
+  await receivedFrame.locator("body").waitFor();
+  await page.waitForTimeout(700);
+  const receivedParas = await receivedFrame.locator("body").evaluate((body) => [...body.querySelectorAll("p")].map((p) => (p.textContent || "").trim()).filter(Boolean));
+  assert.ok(receivedParas.some((text) => text.includes("已经读过的历史记录")), `收到的邮件不应被改写排版 ${JSON.stringify(receivedParas)}`);
+  checks.push("阅读本机发出的旧邮件也按逐行排版显示（空一行、行距一致），收到的邮件保持发送方原样");
+
+  // 5. AI 回复默认回复全部，写信页 AI 工具条可切到仅回复发件人且不丢正文。
   await root().locator(".dm-message-row", { hasText: "需要回复的邮件" }).locator("button.dm-message").click();
   await expect(root().locator(".dm-reader")).toBeVisible();
   await root().locator("summary[aria-label='邮件 AI 工具']").click();
@@ -174,7 +203,7 @@ try {
   await expect(page.getByLabel("抄送")).toHaveValue(/cc@example\.invalid/);
   checks.push("AI 回复默认回复全部（发件人 + 原收件人 + 抄送），工具条可切到仅回复发件人并保留 AI 正文");
 
-  // 4. 深色主题：未读筛选和 AI 回复范围按钮仍清晰可见。
+  // 6. 深色主题：未读筛选和 AI 回复范围按钮仍清晰可见。
   const openReplyAi = async () => {
     await root().locator(".dm-message-row", { hasText: "需要回复的邮件" }).locator("button.dm-message").click();
     await expect(root().locator(".dm-reader")).toBeVisible();
@@ -195,7 +224,7 @@ try {
   await shot("dark-ai-reply");
   checks.push("深色主题下「只看未读」与 AI「回复范围」按钮正常显示，默认仍为回复全部");
 
-  // 5. 390px 窄屏：筛选按钮不挤爆列表标题，AI 回复范围按钮可见且无横向溢出。
+  // 7. 390px 窄屏：筛选按钮不挤爆列表标题，AI 回复范围按钮可见且无横向溢出。
   await service.invoke({ action: "settings.save", value: { theme: "light" } }, { kind: "human" });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();

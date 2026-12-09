@@ -48590,6 +48590,7 @@ function Reader({ id, active, cache, initialSeen, onReadStart, onReadFail }) {
   const [attachmentsOpen, setAttachmentsOpen] = (0, import_react3.useState)(true), attachmentsId = (0, import_react3.useId)(), [aiTask, setAiTask] = (0, import_react3.useState)(null), [aiView, setAiView] = (0, import_react3.useState)("original"), [aiResults, setAiResults] = (0, import_react3.useState)({}), [conversationOpen, setConversationOpen] = (0, import_react3.useState)(false);
   const remote = remoteOverride ?? state.settings?.loadRemoteImages ?? DEFAULT_SETTINGS.loadRemoteImages;
   const imageAttachments = JSON.stringify(message?.attachments?.map(({ id: id2, cid, size, contentType }) => ({ id: id2, cid, size, contentType })) || []);
+  const locallyComposed = !!message?.messageId && state.drafts.some((draft) => draft.status === "sent" && draft.messageId === message.messageId);
   (0, import_react3.useEffect)(() => {
     if (!active || message?.id !== id) return;
     let cancelled = false;
@@ -48638,13 +48639,14 @@ function Reader({ id, active, cache, initialSeen, onReadStart, onReadFail }) {
   (0, import_react3.useEffect)(() => {
     if (!message || !active) return;
     let cancelled = false;
-    const cacheKey = JSON.stringify([id, message.html, imageAttachments, remote]);
+    const cacheKey = JSON.stringify([id, message.html, imageAttachments, remote, locallyComposed]);
     if (cache.has(cacheKey)) {
       setHtml(cache.get(cacheKey));
       return;
     }
     (async () => {
-      const doc3 = new DOMParser().parseFromString(purify_default.sanitize(message.html || "", { FORBID_TAGS: ["script", "form", "input", "button", "iframe", "object", "embed", "video", "audio", "svg", "math"], FORBID_ATTR: ["srcset", "background", "ping", "data-mail-recipient"] }), "text/html");
+      const sanitized = purify_default.sanitize(message.html || "", { FORBID_TAGS: ["script", "form", "input", "button", "iframe", "object", "embed", "video", "audio", "svg", "math"], FORBID_ATTR: ["srcset", "background", "ping", "data-mail-recipient"] });
+      const doc3 = new DOMParser().parseFromString(locallyComposed ? lineBlocks(sanitized) : sanitized, "text/html");
       decorateHtmlQuotes(doc3);
       for (const element of doc3.querySelectorAll("[style]")) if (/url\s*\(|@import/i.test(element.getAttribute("style"))) element.removeAttribute("style");
       for (const anchor of doc3.querySelectorAll("a")) {
@@ -48692,7 +48694,7 @@ function Reader({ id, active, cache, initialSeen, onReadStart, onReadFail }) {
     return () => {
       cancelled = true;
     };
-  }, [message?.html, imageAttachments, remote, active, request]);
+  }, [message?.html, imageAttachments, remote, active, request, locallyComposed]);
   if (localError) return /* @__PURE__ */ import_react3.default.createElement(Empty, { title: "\u90AE\u4EF6\u6682\u65F6\u65E0\u6CD5\u6253\u5F00" }, localError, /* @__PURE__ */ import_react3.default.createElement("br", null), /* @__PURE__ */ import_react3.default.createElement(Button, { onClick: () => setReadRetry((n3) => n3 + 1) }, "\u91CD\u8BD5\u6253\u5F00"), /* @__PURE__ */ import_react3.default.createElement(Button, { onClick: () => setSelected(null) }, "\u8FD4\u56DE\u5217\u8868"));
   if (!message) return /* @__PURE__ */ import_react3.default.createElement(Empty, { title: "\u6B63\u5728\u8BFB\u53D6\u90AE\u4EF6\u2026" }, "\u4ECE\u672C\u673A\u7F13\u5B58\u6216\u90AE\u7BB1\u670D\u52A1\u5668\u8BFB\u53D6\u3002");
   const attachments = downloadableAttachments(message);

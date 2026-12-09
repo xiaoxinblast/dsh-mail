@@ -454,6 +454,8 @@ function Reader({ id, active, cache, initialSeen, onReadStart, onReadFail }) {
   const [attachmentsOpen, setAttachmentsOpen] = useState(true), attachmentsId = useId(), [aiTask, setAiTask] = useState(null), [aiView, setAiView] = useState("original"), [aiResults, setAiResults] = useState({}), [conversationOpen, setConversationOpen] = useState(false);
   const remote = remoteOverride ?? state.settings?.loadRemoteImages ?? DEFAULT_SETTINGS.loadRemoteImages;
   const imageAttachments = JSON.stringify(message?.attachments?.map(({ id, cid, size, contentType }) => ({ id, cid, size, contentType })) || []);
+  // 本机写并发出的邮件（含「已发送」副本）：显示时沿用写信界面的逐行排版，旧版本发出的邮件也保持空一行、行距一致。
+  const locallyComposed = !!message?.messageId && state.drafts.some((draft) => draft.status === "sent" && draft.messageId === message.messageId);
   useEffect(() => { if (!active || message?.id !== id) return; let cancelled = false; setThreadError(""); request({ action: "thread.read", id }).then((r) => { if (!cancelled) setThread(r); }).catch((e) => { if (!cancelled) setThreadError(e.message); }); return () => { cancelled = true; }; }, [id, message?.id, active, state.mailVersion, request, readRetry]);
   useEffect(() => { if (!active) return; let cancelled = false; setLocalError(""); request({ action: "message.read", id, acknowledge: true }).then(async (m) => { if (cancelled) return; if (m.notificationsChanged) run(refresh); setMessage((previous) => JSON.stringify(previous) === JSON.stringify(m) ? previous : m);  }).catch((e) => { if (!cancelled) setLocalError(e.message); }); return () => { cancelled = true; }; }, [id, active, state.mailVersion, request, readRetry]);
   // 打开邮件就立即标记已读（仍遵守自动已读延迟），不再等正文下载完成；列表先乐观显示已读。
@@ -464,8 +466,9 @@ function Reader({ id, active, cache, initialSeen, onReadStart, onReadFail }) {
     const timer = setTimeout(() => run(async () => { onReadStart?.(id); try { await act({ action: "messages.action", ids: [id], operation: "read", value: true }); } catch (error) { onReadFail?.(id); throw error; } }), (state.settings?.markReadDelay || 0) * 1000);
     return () => clearTimeout(timer);
   }, [id, active, initialSeen, state.settings?.markReadOnOpen, state.settings?.markReadDelay]);
-  useEffect(() => { if (!message || !active) return; let cancelled = false; const cacheKey = JSON.stringify([id, message.html, imageAttachments, remote]); if (cache.has(cacheKey)) { setHtml(cache.get(cacheKey)); return; } (async () => {
-    const doc = new DOMParser().parseFromString(DOMPurify.sanitize(message.html || "", { FORBID_TAGS: ["script", "form", "input", "button", "iframe", "object", "embed", "video", "audio", "svg", "math"], FORBID_ATTR: ["srcset", "background", "ping", "data-mail-recipient"] }), "text/html");
+  useEffect(() => { if (!message || !active) return; let cancelled = false; const cacheKey = JSON.stringify([id, message.html, imageAttachments, remote, locallyComposed]); if (cache.has(cacheKey)) { setHtml(cache.get(cacheKey)); return; } (async () => {
+    const sanitized = DOMPurify.sanitize(message.html || "", { FORBID_TAGS: ["script", "form", "input", "button", "iframe", "object", "embed", "video", "audio", "svg", "math"], FORBID_ATTR: ["srcset", "background", "ping", "data-mail-recipient"] });
+    const doc = new DOMParser().parseFromString(locallyComposed ? lineBlocks(sanitized) : sanitized, "text/html");
     decorateHtmlQuotes(doc);
     for (const element of doc.querySelectorAll("[style]")) if (/url\s*\(|@import/i.test(element.getAttribute("style"))) element.removeAttribute("style");
     for (const anchor of doc.querySelectorAll("a")) {
@@ -487,7 +490,7 @@ function Reader({ id, active, cache, initialSeen, onReadStart, onReadFail }) {
     const csp = `default-src 'none'; script-src 'none'; img-src data: ${remote ? "https:" : ""}; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'`;
     const safeHtml = `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${csp}"><meta name="referrer" content="no-referrer"><style>body{font:15px/1.65 system-ui;margin:18px;overflow-wrap:anywhere;background:white;color:#17212b}img{max-width:100%;height:auto}table{max-width:100%}pre{white-space:pre-wrap}button[data-mail-recipient]{display:inline;padding:0;border:0;background:none;color:#0645ad;font:inherit;text-decoration:underline;cursor:pointer}${QUOTE_FRAME_CSS}</style></head><body>${doc.body.innerHTML}</body></html>`;
     if (!cancelled) { if (safeHtml.length + cacheKey.length < 500000) { cache.set(cacheKey, safeHtml); if (cache.size > 12) cache.delete(cache.keys().next().value); } setHtml(safeHtml); }
-  })().catch((e) => { if (!cancelled) setLocalError(e.message); }); return () => { cancelled = true; }; }, [message?.html, imageAttachments, remote, active, request]);
+  })().catch((e) => { if (!cancelled) setLocalError(e.message); }); return () => { cancelled = true; }; }, [message?.html, imageAttachments, remote, active, request, locallyComposed]);
   if (localError) return <Empty title="邮件暂时无法打开">{localError}<br /><Button onClick={() => setReadRetry((n) => n + 1)}>重试打开</Button><Button onClick={() => setSelected(null)}>返回列表</Button></Empty>;
   if (!message) return <Empty title="正在读取邮件…">从本机缓存或邮箱服务器读取。</Empty>;
   const attachments = downloadableAttachments(message);

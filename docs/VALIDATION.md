@@ -1,5 +1,12 @@
 # 验收记录
 
+## 0.1.43 DOMPurify 安全升级与 CI 恢复（2026-12-09）
+
+- 用户收到的 GitHub Actions 失败通知邮件定位：`Verify` 工作流在 `npm audit --omit=dev --audit-level=high` 步骤失败（ubuntu 任务 16 秒失败，windows 任务因 fail-fast 被取消），提交 0.1.40、0.1.41、0.1.42 各触发一次。审批库在 12 月 7 日新增两条针对 DOMPurify ≤3.4.18 的高危公告（SAFE_FOR_TEMPLATES 绕过），而项目锁定 3.4.17，故每次推送都会失败并发送邮件。
+- 修复：`dompurify` 由 3.4.17 升级到 3.5.1（`package.json` 与 `package-lock.json` 同步）。本应用未启用 SAFE_FOR_TEMPLATES，升级后 `npm audit --omit=dev --audit-level=high` 输出 0 漏洞。已用 CI 相同参数 `npm ci --ignore-scripts --no-audit --no-fund` 重装验证锁文件，并完整执行工作流其余步骤：`npm test`（152 项：150 通过、0 失败、2 项环境检查跳过）、`npm run build`、`npm run check`、`npm pack --dry-run` 全部通过。
+- 净化相关界面回归（真实 React App + 隔离合成数据）：`verify-mail-experience-ui.mjs` 12 组（含脚本隔离、引用卡片、邮件链接、图片与格式）、`verify-mail-review-ui.mjs` 7 组、`verify-mail-open-preview-ui.mjs` 3 组、`verify-compose-fixes-ui.mjs` 6 组全部通过，页面错误为 0。
+- 本次只调整第三方净化库版本与锁文件，没有改变邮件数据、发送行为和界面逻辑；推送后 GitHub Actions 运行结果在交付说明中报告。
+
 ## 0.1.42 写信/预览行距统一与模板 AI 空行修正（2026-12-09）
 
 - 复现与数据核对：只读打开本机邮件库中用户刚写的那封日语回复草稿（只取 HTML 结构，不记录、不提交正文），克隆到隔离合成数据库并真实渲染编辑器与发送预览：编辑器里每个空行段落的计算高度为 47.6px（ProseMirror 给硬换行段落补的光标占位占了一整行），预览里同一段空行高度为 23.8px，但预览的 `<p>` 带浏览器默认上下各 14px 段落边距；两者行距分别为 71.4px 与 75.6px，且模板/AI 写入的空行在编辑器里显示成两行。草稿纯文本版本里一个空行被记成三个换行。

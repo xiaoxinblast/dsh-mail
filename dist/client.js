@@ -43,7 +43,7 @@ var import_react4 = __toESM(require("react"), 1);
 var import_react3 = __toESM(require("react"), 1);
 
 // node_modules/dompurify/dist/purify.es.mjs
-/*! @license DOMPurify 3.4.17 | (c) Cure53 and other contributors | Released under the Apache license 2.0 and Mozilla Public License 2.0 | github.com/cure53/DOMPurify/blob/3.4.17/LICENSE */
+/*! @license DOMPurify 3.5.1 | (c) Cure53 and other contributors | Released under the Apache license 2.0 and Mozilla Public License 2.0 | github.com/cure53/DOMPurify/blob/3.5.1/LICENSE */
 function _OverloadYield(e3, d2) {
   this.v = e3, this.k = d2;
 }
@@ -52,28 +52,26 @@ function _arrayLikeToArray(r3, a3) {
   for (var e3 = 0, n3 = Array(a3); e3 < a3; e3++) n3[e3] = r3[e3];
   return n3;
 }
-function _arrayWithHoles(r3) {
-  if (Array.isArray(r3)) return r3;
-}
-function _iterableToArrayLimit(r3, l4) {
-  var t3 = null == r3 ? null : "undefined" != typeof Symbol && r3[Symbol.iterator] || r3["@@iterator"];
-  if (null != t3) {
-    var e3, n3, i4, u3, a3 = [], f3 = true, o2 = false;
+function _iterableToArrayLimit(r3, t3) {
+  var e3 = null == r3 ? null : "undefined" != typeof Symbol && r3[Symbol.iterator] || r3["@@iterator"];
+  if (Array.isArray(r3) && (null == e3 || e3 === ("undefined" != typeof Symbol && [][Symbol.iterator]) || e3 === []["@@iterator"])) return r3;
+  if (null != e3) {
+    var l4, n3, i4, a3, u3 = [], o2 = true, f3 = false;
     try {
-      if (i4 = (t3 = t3.call(r3)).next, 0 === l4) {
-        if (Object(t3) !== t3) return;
-        f3 = false;
-      } else for (; !(f3 = (e3 = i4.call(t3)).done) && (a3.push(e3.value), a3.length !== l4); f3 = true) ;
+      if (i4 = (e3 = e3.call(r3)).next, 0 === t3) {
+        if (Object(e3) !== e3) return;
+        o2 = false;
+      } else for (; !(o2 = (l4 = i4.call(e3)).done) && (u3.push(l4.value), u3.length !== t3); o2 = true) ;
     } catch (r4) {
-      o2 = true, n3 = r4;
+      f3 = true, n3 = r4;
     } finally {
       try {
-        if (!f3 && null != t3.return && (u3 = t3.return(), Object(u3) !== u3)) return;
+        if (!o2 && null != e3.return && (a3 = e3.return(), Object(a3) !== a3)) return;
       } finally {
-        if (o2) throw n3;
+        if (f3) throw n3;
       }
     }
-    return a3;
+    return u3;
   }
 }
 function _nonIterableRest() {
@@ -81,7 +79,7 @@ function _nonIterableRest() {
 }
 /*! regenerator-runtime -- Copyright (c) 2014-present, Facebook, Inc. -- license (MIT): https://github.com/babel/babel/blob/main/packages/babel-helpers/LICENSE */
 function _slicedToArray(r3, e3) {
-  return _arrayWithHoles(r3) || _iterableToArrayLimit(r3, e3) || _unsupportedIterableToArray(r3, e3) || _nonIterableRest();
+  return _iterableToArrayLimit(r3, e3) || _unsupportedIterableToArray(r3, e3) || _nonIterableRest();
 }
 function _unsupportedIterableToArray(r3, a3) {
   if (r3) {
@@ -138,6 +136,7 @@ AsyncGenerator.prototype["function" == typeof Symbol && Symbol.asyncIterator || 
   return this._invoke("return", e3);
 };
 var entries = Object.entries;
+var objectKeys = Object.keys;
 var setPrototypeOf = Object.setPrototypeOf;
 var isFrozen = Object.isFrozen;
 var getPrototypeOf = Object.getPrototypeOf;
@@ -163,7 +162,6 @@ if (!construct) construct = function construct2(Func) {
   return new Func(...args);
 };
 var arrayForEach = unapply(Array.prototype.forEach);
-Array.prototype.indexOf;
 var arrayLastIndexOf = unapply(Array.prototype.lastIndexOf);
 var arrayPop = unapply(Array.prototype.pop);
 var arrayPush = unapply(Array.prototype.push);
@@ -173,6 +171,10 @@ var arrayIsArray = Array.isArray;
 var setCreate = unconstruct(Set);
 var setAdd = unapply(Set.prototype.add);
 var setHas = unapply(Set.prototype.has);
+var setDelete = unapply(Set.prototype.delete);
+var mapCreate = unconstruct(Map);
+var mapGet = unapply(Map.prototype.get);
+var mapSet = unapply(Map.prototype.set);
 var stringToLowerCase = unapply(String.prototype.toLowerCase);
 var stringToString = unapply(String.prototype.toString);
 var stringMatch = unapply(String.prototype.match);
@@ -185,11 +187,14 @@ var bigintToString = typeof BigInt === "undefined" ? null : unapply(BigInt.proto
 var symbolToString = typeof Symbol === "undefined" ? null : unapply(Symbol.prototype.toString);
 var objectHasOwnProperty = unapply(Object.prototype.hasOwnProperty);
 var objectToString = unapply(Object.prototype.toString);
-var regExpTest = unapply(RegExp.prototype.test);
+var regExpTestRaw = RegExp.prototype.test;
+var regExpTest = function regExpTest2(regExp, value) {
+  if (regExp instanceof RegExp) regExp.lastIndex = 0;
+  return apply(regExpTestRaw, regExp, [value]);
+};
 var typeErrorCreate = unconstruct(TypeError);
 function unapply(func) {
   return function(thisArg) {
-    if (thisArg instanceof RegExp) thisArg.lastIndex = 0;
     for (var _len3 = arguments.length, args = new Array(_len3 > 1 ? _len3 - 1 : 0), _key3 = 1; _key3 < _len3; _key3++) args[_key3 - 1] = arguments[_key3];
     return apply(func, thisArg, args);
   };
@@ -235,6 +240,13 @@ function clone(object) {
     }
   }
   return newObject;
+}
+function cloneSet(set) {
+  const newSet = create(null);
+  const keys2 = objectKeys(set);
+  let l4 = keys2.length;
+  while (l4--) newSet[keys2[l4]] = set[keys2[l4]];
+  return newSet;
 }
 function stringifyValue(value) {
   switch (typeof value) {
@@ -288,6 +300,7 @@ function lookupAccessor(object, prop) {
   return null;
 }
 function isRegex(value) {
+  if (!value) return false;
   try {
     regExpTest(value, "");
     return true;
@@ -430,8 +443,6 @@ var svg$1 = freeze([
   "defs",
   "desc",
   "ellipse",
-  "enterkeyhint",
-  "exportparts",
   "filter",
   "font",
   "g",
@@ -439,14 +450,12 @@ var svg$1 = freeze([
   "glyphref",
   "hkern",
   "image",
-  "inputmode",
   "line",
   "lineargradient",
   "marker",
   "mask",
   "metadata",
   "mpath",
-  "part",
   "path",
   "pattern",
   "polygon",
@@ -946,6 +955,9 @@ var xml = freeze([
 var MUSTACHE_EXPR = seal(/{{[\w\W]*|^[\w\W]*}}/g);
 var ERB_EXPR = seal(/<%[\w\W]*|^[\w\W]*%>/g);
 var TMPLIT_EXPR = seal(/\${[\w\W]*/g);
+var TMPL_MARKER = seal(/{{|}}|\${|<%|%>/);
+var NON_WHITESPACE = seal(/[^\t\n\f\r ]/);
+var NUL = seal(/\u0000/g);
 var DATA_ATTR = seal(/^data-[\-\w.\u00B7-\uFFFF]+$/);
 var ARIA_ATTR = seal(/^aria-[\-\w]+$/);
 var IS_ALLOWED_URI = seal(/^(?:(?:(?:f|ht)tps?|mailto|tel|callto|sms|cid|xmpp|matrix):|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i);
@@ -955,21 +967,18 @@ var DOCTYPE_NAME = seal(/^html$/i);
 var CUSTOM_ELEMENT = seal(/^[a-z][.\w]*(-[.\w]+)+$/i);
 var ELEMENT_MARKUP_PROBE = seal(/<[/\w!]/g);
 var COMMENT_MARKUP_PROBE = seal(/<[/\w]/g);
+var COMMENT_UNSAFE = seal(/<[/\w]|^-?>|--!?>|<!-$/g);
 var FALLBACK_TAG_CLOSE = seal(/<\/no(script|embed|frames)/i);
 var SELF_CLOSING_TAG = seal(/\/>/i);
+var ATTR_VALUE_BREAKOUT = seal(/((--!?|])>)|<\/(style|script|title|xmp|textarea|noscript|iframe|noembed|noframes)/i);
+var LEADING_WHITESPACE = seal(/^[\r\n\t ]+/);
 var NODE_TYPE = {
   element: 1,
-  attribute: 2,
   text: 3,
-  cdataSection: 4,
-  entityReference: 5,
-  entityNode: 6,
   processingInstruction: 7,
   comment: 8,
   document: 9,
-  documentType: 10,
-  documentFragment: 11,
-  notation: 12
+  documentFragment: 11
 };
 var LITERAL_TEXT_ELEMENTS = freeze(addToSet({}, [
   "style",
@@ -980,6 +989,27 @@ var LITERAL_TEXT_ELEMENTS = freeze(addToSet({}, [
   "noframes",
   "plaintext",
   "noscript"
+]));
+var ESCAPABLE_TEXT_ELEMENTS = freeze(addToSet({}, ["textarea", "title"]));
+var VOID_ELEMENTS = freeze(addToSet({}, [
+  "area",
+  "base",
+  "basefont",
+  "bgsound",
+  "br",
+  "col",
+  "embed",
+  "frame",
+  "hr",
+  "img",
+  "input",
+  "keygen",
+  "link",
+  "meta",
+  "param",
+  "source",
+  "track",
+  "wbr"
 ]));
 var getGlobal = function getGlobal2() {
   return typeof window === "undefined" ? null : window;
@@ -1018,16 +1048,16 @@ var _createHooksMap = function _createHooksMap2() {
   };
 };
 var _resolveSetOption = function _resolveSetOption2(cfg, key, fallback, options) {
-  return objectHasOwnProperty(cfg, key) && arrayIsArray(cfg[key]) ? addToSet(options.base ? clone(options.base) : {}, cfg[key], options.transform) : fallback;
+  return objectHasOwnProperty(cfg, key) && arrayIsArray(cfg[key]) ? addToSet(options.base ? cloneSet(options.base) : {}, cfg[key], options.transform) : fallback;
 };
-var _resolveObjectOption = function _resolveObjectOption2(cfg, key, makeFallback) {
+var _resolveObjectOption = function _resolveObjectOption2(cfg, key, fallback) {
   const value = objectHasOwnProperty(cfg, key) ? cfg[key] : void 0;
-  return value && typeof value === "object" ? clone(value) : makeFallback();
+  return value && typeof value === "object" ? clone(value) : fallback;
 };
 function createDOMPurify() {
   let window2 = arguments.length > 0 && arguments[0] !== void 0 ? arguments[0] : getGlobal();
   const DOMPurify = (root) => createDOMPurify(root);
-  DOMPurify.version = "3.4.17";
+  DOMPurify.version = "3.5.1";
   DOMPurify.removed = [];
   if (!window2 || !window2.document || window2.document.nodeType !== NODE_TYPE.document || !window2.Element) {
     DOMPurify.isSupported = false;
@@ -1036,14 +1066,10 @@ function createDOMPurify() {
   let document2 = window2.document;
   const originalDocument = document2;
   const currentScript = originalDocument.currentScript;
-  window2.DocumentFragment;
-  const HTMLTemplateElement = window2.HTMLTemplateElement, Node4 = window2.Node, Element2 = window2.Element, NodeFilter = window2.NodeFilter;
-  window2.NamedNodeMap === void 0 && (window2.NamedNodeMap || window2.MozNamedAttrMap);
-  window2.HTMLFormElement;
-  const DOMParser3 = window2.DOMParser, trustedTypes = window2.trustedTypes;
+  const HTMLTemplateElement = window2.HTMLTemplateElement, Node4 = window2.Node, Element2 = window2.Element, NodeFilter = window2.NodeFilter, DOMParser3 = window2.DOMParser, MutationObserver = window2.MutationObserver, trustedTypes = window2.trustedTypes;
   const ElementPrototype = Element2.prototype;
-  const cloneNode = lookupGetter(ElementPrototype, "cloneNode");
   const remove = lookupGetter(ElementPrototype, "remove");
+  const removeChild = lookupGetter(ElementPrototype, "removeChild");
   const removeAttributeNode = lookupGetter(ElementPrototype, "removeAttributeNode");
   const getNextSibling = lookupGetter(ElementPrototype, "nextSibling");
   const getChildNodes = lookupGetter(ElementPrototype, "childNodes");
@@ -1062,6 +1088,9 @@ function createDOMPurify() {
   const getNamespaceURI = lookupAccessor(ElementPrototype, "namespaceURI");
   const _readNamespaceURI = function _readNamespaceURI2(element) {
     return getNamespaceURI ? getNamespaceURI(element) : element.namespaceURI;
+  };
+  const _readAttributes = function _readAttributes2(node) {
+    return _readNodeType(node) === NODE_TYPE.element ? getAttributes2(node) : null;
   };
   if (typeof HTMLTemplateElement === "function") {
     const template = document2.createElement("template");
@@ -1083,6 +1112,9 @@ function createDOMPurify() {
     } finally {
       IN_TRUSTED_TYPES_POLICY--;
     }
+  };
+  const _signOutput = function _signOutput2(html2) {
+    return trustedTypesPolicy && RETURN_TRUSTED_TYPE ? _createTrustedHTML(html2) : html2;
   };
   const _createTrustedScriptURL = function _createTrustedScriptURL2(scriptUrl) {
     _assertNotInTrustedTypesPolicy();
@@ -1121,26 +1153,7 @@ function createDOMPurify() {
     ...mathMl,
     ...xml
   ]);
-  let CUSTOM_ELEMENT_HANDLING = Object.seal(create(null, {
-    tagNameCheck: {
-      writable: true,
-      configurable: false,
-      enumerable: true,
-      value: null
-    },
-    attributeNameCheck: {
-      writable: true,
-      configurable: false,
-      enumerable: true,
-      value: null
-    },
-    allowCustomizedBuiltInElements: {
-      writable: true,
-      configurable: false,
-      enumerable: true,
-      value: false
-    }
-  }));
+  let CUSTOM_ELEMENT_HANDLING = null;
   let FORBID_TAGS = null;
   let FORBID_ATTR = null;
   const EXTRA_ELEMENT_HANDLING = Object.seal(create(null, {
@@ -1177,7 +1190,8 @@ function createDOMPurify() {
   let KEEP_CONTENT = true;
   let IN_PLACE = false;
   let IN_PLACE_VISITED = null;
-  let USE_PROFILES = {};
+  let IN_PLACE_RETURNS = null;
+  let USE_PROFILES = false;
   let FORBID_CONTENTS = null;
   const DEFAULT_FORBID_CONTENTS = addToSet({}, [
     "annotation-xml",
@@ -1244,16 +1258,17 @@ function createDOMPurify() {
     SVG_NAMESPACE,
     HTML_NAMESPACE
   ], stringToString);
-  const DEFAULT_MATHML_TEXT_INTEGRATION_POINTS = freeze([
+  const DEFAULT_MATHML_TEXT_INTEGRATION_POINTS = freeze(addToSet({}, [
     "mi",
     "mo",
     "mn",
     "ms",
     "mtext"
-  ]);
-  let MATHML_TEXT_INTEGRATION_POINTS = addToSet({}, DEFAULT_MATHML_TEXT_INTEGRATION_POINTS);
-  const DEFAULT_HTML_INTEGRATION_POINTS = freeze(["annotation-xml"]);
-  let HTML_INTEGRATION_POINTS = addToSet({}, DEFAULT_HTML_INTEGRATION_POINTS);
+  ]));
+  let MATHML_TEXT_INTEGRATION_POINTS = null;
+  const DEFAULT_HTML_INTEGRATION_POINTS = freeze(addToSet({}, ["annotation-xml"]));
+  let HTML_INTEGRATION_POINTS = null;
+  const DEFAULT_CUSTOM_ELEMENT_HANDLING = freeze(create(null));
   const COMMON_SVG_AND_HTML_ELEMENTS = addToSet({}, [
     "title",
     "style",
@@ -1266,13 +1281,13 @@ function createDOMPurify() {
   const DEFAULT_PARSER_MEDIA_TYPE = "text/html";
   let transformCaseFunc = null;
   let CONFIG = null;
+  let ACTIVE_CONFIG = null;
   const formElement = document2.createElement("form");
   const isRegexOrFunction = function isRegexOrFunction2(testValue) {
     return testValue instanceof RegExp || testValue instanceof Function;
   };
   const _parseConfig = function _parseConfig2() {
     let cfg = arguments.length > 0 && arguments[0] !== void 0 ? arguments[0] : {};
-    if (CONFIG && CONFIG === cfg) return;
     if (!cfg || typeof cfg !== "object") cfg = {};
     cfg = clone(cfg);
     PARSER_MEDIA_TYPE = SUPPORTED_PARSER_MEDIA_TYPES.indexOf(cfg.PARSER_MEDIA_TYPE) === -1 ? DEFAULT_PARSER_MEDIA_TYPE : cfg.PARSER_MEDIA_TYPE;
@@ -1289,8 +1304,8 @@ function createDOMPurify() {
       base: DEFAULT_DATA_URI_TAGS
     });
     FORBID_CONTENTS = _resolveSetOption(cfg, "FORBID_CONTENTS", DEFAULT_FORBID_CONTENTS, { transform: transformCaseFunc });
-    FORBID_TAGS = _resolveSetOption(cfg, "FORBID_TAGS", clone({}), { transform: transformCaseFunc });
-    FORBID_ATTR = _resolveSetOption(cfg, "FORBID_ATTR", clone({}), { transform: transformCaseFunc });
+    FORBID_TAGS = _resolveSetOption(cfg, "FORBID_TAGS", create(null), { transform: transformCaseFunc });
+    FORBID_ATTR = _resolveSetOption(cfg, "FORBID_ATTR", create(null), { transform: transformCaseFunc });
     USE_PROFILES = objectHasOwnProperty(cfg, "USE_PROFILES") ? cfg.USE_PROFILES && typeof cfg.USE_PROFILES === "object" ? clone(cfg.USE_PROFILES) : cfg.USE_PROFILES : false;
     ALLOW_ARIA_ATTR = cfg.ALLOW_ARIA_ATTR !== false;
     ALLOW_DATA_ATTR = cfg.ALLOW_DATA_ATTR !== false;
@@ -1309,9 +1324,9 @@ function createDOMPurify() {
     IN_PLACE = cfg.IN_PLACE || false;
     IS_ALLOWED_URI$1 = isRegex(cfg.ALLOWED_URI_REGEXP) ? cfg.ALLOWED_URI_REGEXP : IS_ALLOWED_URI;
     NAMESPACE = typeof cfg.NAMESPACE === "string" ? cfg.NAMESPACE : HTML_NAMESPACE;
-    MATHML_TEXT_INTEGRATION_POINTS = _resolveObjectOption(cfg, "MATHML_TEXT_INTEGRATION_POINTS", () => addToSet({}, DEFAULT_MATHML_TEXT_INTEGRATION_POINTS));
-    HTML_INTEGRATION_POINTS = _resolveObjectOption(cfg, "HTML_INTEGRATION_POINTS", () => addToSet({}, DEFAULT_HTML_INTEGRATION_POINTS));
-    const customElementHandling = _resolveObjectOption(cfg, "CUSTOM_ELEMENT_HANDLING", () => create(null));
+    MATHML_TEXT_INTEGRATION_POINTS = _resolveObjectOption(cfg, "MATHML_TEXT_INTEGRATION_POINTS", DEFAULT_MATHML_TEXT_INTEGRATION_POINTS);
+    HTML_INTEGRATION_POINTS = _resolveObjectOption(cfg, "HTML_INTEGRATION_POINTS", DEFAULT_HTML_INTEGRATION_POINTS);
+    const customElementHandling = _resolveObjectOption(cfg, "CUSTOM_ELEMENT_HANDLING", DEFAULT_CUSTOM_ELEMENT_HANDLING);
     CUSTOM_ELEMENT_HANDLING = create(null);
     if (objectHasOwnProperty(customElementHandling, "tagNameCheck") && isRegexOrFunction(customElementHandling.tagNameCheck)) CUSTOM_ELEMENT_HANDLING.tagNameCheck = customElementHandling.tagNameCheck;
     if (objectHasOwnProperty(customElementHandling, "attributeNameCheck") && isRegexOrFunction(customElementHandling.attributeNameCheck)) CUSTOM_ELEMENT_HANDLING.attributeNameCheck = customElementHandling.attributeNameCheck;
@@ -1320,6 +1335,7 @@ function createDOMPurify() {
     if (SAFE_FOR_TEMPLATES) ALLOW_DATA_ATTR = false;
     if (RETURN_DOM_FRAGMENT) RETURN_DOM = true;
     if (USE_PROFILES) {
+      if ((objectHasOwnProperty(cfg, "ALLOWED_TAGS") || objectHasOwnProperty(cfg, "ALLOWED_ATTR")) && typeof console !== "undefined" && typeof console.warn === "function") console.warn("DOMPurify: USE_PROFILES overrides ALLOWED_TAGS and ALLOWED_ATTR. Do not use these options together.");
       ALLOWED_TAGS = addToSet({}, text);
       ALLOWED_ATTR = create(null);
       if (USE_PROFILES.html === true) {
@@ -1347,19 +1363,19 @@ function createDOMPurify() {
     if (objectHasOwnProperty(cfg, "ADD_TAGS")) {
       if (typeof cfg.ADD_TAGS === "function") EXTRA_ELEMENT_HANDLING.tagCheck = cfg.ADD_TAGS;
       else if (arrayIsArray(cfg.ADD_TAGS)) {
-        if (ALLOWED_TAGS === DEFAULT_ALLOWED_TAGS) ALLOWED_TAGS = clone(ALLOWED_TAGS);
+        if (ALLOWED_TAGS === DEFAULT_ALLOWED_TAGS) ALLOWED_TAGS = cloneSet(ALLOWED_TAGS);
         addToSet(ALLOWED_TAGS, cfg.ADD_TAGS, transformCaseFunc);
       }
     }
     if (objectHasOwnProperty(cfg, "ADD_ATTR")) {
       if (typeof cfg.ADD_ATTR === "function") EXTRA_ELEMENT_HANDLING.attributeCheck = cfg.ADD_ATTR;
       else if (arrayIsArray(cfg.ADD_ATTR)) {
-        if (ALLOWED_ATTR === DEFAULT_ALLOWED_ATTR) ALLOWED_ATTR = clone(ALLOWED_ATTR);
+        if (ALLOWED_ATTR === DEFAULT_ALLOWED_ATTR) ALLOWED_ATTR = cloneSet(ALLOWED_ATTR);
         addToSet(ALLOWED_ATTR, cfg.ADD_ATTR, transformCaseFunc);
       }
     }
     if (objectHasOwnProperty(cfg, "ADD_FORBID_CONTENTS") && arrayIsArray(cfg.ADD_FORBID_CONTENTS)) {
-      if (FORBID_CONTENTS === DEFAULT_FORBID_CONTENTS) FORBID_CONTENTS = clone(FORBID_CONTENTS);
+      if (FORBID_CONTENTS === DEFAULT_FORBID_CONTENTS) FORBID_CONTENTS = cloneSet(FORBID_CONTENTS);
       addToSet(FORBID_CONTENTS, cfg.ADD_FORBID_CONTENTS, transformCaseFunc);
     }
     if (KEEP_CONTENT) ALLOWED_TAGS["#text"] = true;
@@ -1369,7 +1385,7 @@ function createDOMPurify() {
       "body"
     ]);
     if (ALLOWED_TAGS.table) {
-      addToSet(ALLOWED_TAGS, ["tbody"]);
+      ALLOWED_TAGS.tbody = true;
       delete FORBID_TAGS.tbody;
     }
     if (cfg.TRUSTED_TYPES_POLICY) {
@@ -1390,8 +1406,7 @@ function createDOMPurify() {
       if (trustedTypesPolicy === void 0) trustedTypesPolicy = _getDefaultTrustedTypesPolicy();
       if (trustedTypesPolicy && typeof emptyHTML === "string") emptyHTML = _createTrustedHTML("");
     }
-    if (freeze) freeze(cfg);
-    CONFIG = cfg;
+    CONFIG = freeze(cfg);
   };
   const ALL_SVG_TAGS = addToSet({}, [
     ...svg$1,
@@ -1399,43 +1414,40 @@ function createDOMPurify() {
     ...svgDisallowed
   ]);
   const ALL_MATHML_TAGS = addToSet({}, [...mathMl$1, ...mathMlDisallowed]);
-  const _checkSvgNamespace = function _checkSvgNamespace2(tagName, parent, parentTagName) {
-    if (parent.namespaceURI === HTML_NAMESPACE) return tagName === "svg";
-    if (parent.namespaceURI === MATHML_NAMESPACE) return tagName === "svg" && (parentTagName === "annotation-xml" || MATHML_TEXT_INTEGRATION_POINTS[parentTagName]);
+  const _checkSvgNamespace = function _checkSvgNamespace2(tagName, parentNamespace, parentTagName) {
+    if (parentNamespace === HTML_NAMESPACE) return tagName === "svg";
+    if (parentNamespace === MATHML_NAMESPACE) return tagName === "svg" && (parentTagName === "annotation-xml" || MATHML_TEXT_INTEGRATION_POINTS[parentTagName]);
     return Boolean(ALL_SVG_TAGS[tagName]);
   };
-  const _checkMathMlNamespace = function _checkMathMlNamespace2(tagName, parent, parentTagName) {
-    if (parent.namespaceURI === HTML_NAMESPACE) return tagName === "math";
-    if (parent.namespaceURI === SVG_NAMESPACE) return tagName === "math" && HTML_INTEGRATION_POINTS[parentTagName];
+  const _checkMathMlNamespace = function _checkMathMlNamespace2(tagName, parentNamespace, parentTagName) {
+    if (parentNamespace === HTML_NAMESPACE) return tagName === "math";
+    if (parentNamespace === SVG_NAMESPACE) return tagName === "math" && HTML_INTEGRATION_POINTS[parentTagName];
     return Boolean(ALL_MATHML_TAGS[tagName]);
   };
-  const _checkHtmlNamespace = function _checkHtmlNamespace2(tagName, parent, parentTagName) {
-    if (parent.namespaceURI === SVG_NAMESPACE && !HTML_INTEGRATION_POINTS[parentTagName]) return false;
-    if (parent.namespaceURI === MATHML_NAMESPACE && !MATHML_TEXT_INTEGRATION_POINTS[parentTagName]) return false;
+  const _checkHtmlNamespace = function _checkHtmlNamespace2(tagName, parentNamespace, parentTagName) {
+    if (parentNamespace === SVG_NAMESPACE && !HTML_INTEGRATION_POINTS[parentTagName]) return false;
+    if (parentNamespace === MATHML_NAMESPACE && !MATHML_TEXT_INTEGRATION_POINTS[parentTagName]) return false;
     return !ALL_MATHML_TAGS[tagName] && (COMMON_SVG_AND_HTML_ELEMENTS[tagName] || !ALL_SVG_TAGS[tagName]);
   };
   const _checkValidNamespace = function _checkValidNamespace2(element) {
     const elementNamespace = _readNamespaceURI(element);
     const tagName = stringToLowerCase(_readNodeName(element));
     const parentNode2 = getParentNode(element);
-    let parent;
-    let parentTagName;
+    let parentNamespace = NAMESPACE;
+    let parentTagName = "template";
     if (parentNode2 && _readNodeType(parentNode2) === NODE_TYPE.element) {
-      parent = { namespaceURI: _readNamespaceURI(parentNode2) };
+      parentNamespace = _readNamespaceURI(parentNode2);
       parentTagName = stringToLowerCase(_readNodeName(parentNode2));
-    } else {
-      parent = { namespaceURI: NAMESPACE };
-      parentTagName = "template";
     }
     if (!ALLOWED_NAMESPACES[elementNamespace]) return false;
-    if (elementNamespace === SVG_NAMESPACE) return _checkSvgNamespace(tagName, parent, parentTagName);
-    if (elementNamespace === MATHML_NAMESPACE) return _checkMathMlNamespace(tagName, parent, parentTagName);
-    if (elementNamespace === HTML_NAMESPACE) return _checkHtmlNamespace(tagName, parent, parentTagName);
-    if (PARSER_MEDIA_TYPE === "application/xhtml+xml" && ALLOWED_NAMESPACES[elementNamespace]) return true;
-    return false;
+    if (elementNamespace === SVG_NAMESPACE) return _checkSvgNamespace(tagName, parentNamespace, parentTagName);
+    if (elementNamespace === MATHML_NAMESPACE) return _checkMathMlNamespace(tagName, parentNamespace, parentTagName);
+    if (elementNamespace === HTML_NAMESPACE) return _checkHtmlNamespace(tagName, parentNamespace, parentTagName);
+    return PARSER_MEDIA_TYPE === "application/xhtml+xml";
   };
   const _forceRemove = function _forceRemove2(node) {
     arrayPush(DOMPurify.removed, { element: node });
+    _unmarkVisited(node);
     try {
       getParentNode(node).removeChild(node);
     } catch (_3) {
@@ -1458,16 +1470,11 @@ function createDOMPurify() {
     const childNodes = getChildNodes(root);
     if (childNodes) arrayForEach(arraySlice(childNodes), (child) => {
       try {
-        remove(child);
+        removeChild(root, child);
       } catch (_3) {
       }
     });
-    const attributes = _readNodeType(root) === NODE_TYPE.element ? getAttributes2(root) : null;
-    if (attributes) for (let i4 = attributes.length - 1; i4 >= 0; --i4) {
-      const attribute = attributes[i4];
-      const name = attribute && attribute.name;
-      if (typeof name === "string") _stripAttributeNode(root, attribute, name);
-    }
+    if (_readNodeType(root) === NODE_TYPE.element) _stripAttributes(root, false);
   };
   const _removeAttribute = function _removeAttribute2(name, element, attr) {
     if (!attr) try {
@@ -1479,14 +1486,10 @@ function createDOMPurify() {
       attribute: attr || null,
       from: element
     });
-    try {
-      if (attr) removeAttributeNode(element, attr);
-      else element.removeAttribute(name);
+    if (attr) _stripAttributeNode(element, attr, name);
+    else try {
+      element.removeAttribute(name);
     } catch (_3) {
-      try {
-        element.removeAttribute(name);
-      } catch (_4) {
-      }
     }
     if (name === "is") {
       if (RETURN_DOM || RETURN_DOM_FRAGMENT) try {
@@ -1499,14 +1502,13 @@ function createDOMPurify() {
       }
     }
   };
-  const _stripDisallowedAttributes = function _stripDisallowedAttributes2(element) {
+  const _stripAttributes = function _stripAttributes2(element, keepAllowed) {
     const attributes = getAttributes2(element);
     if (!attributes) return;
     for (let i4 = attributes.length - 1; i4 >= 0; --i4) {
       const attribute = attributes[i4];
       const name = attribute && attribute.name;
-      if (typeof name !== "string" || ALLOWED_ATTR[transformCaseFunc(name)]) continue;
-      _stripAttributeNode(element, attribute, name);
+      if (typeof name === "string" && !(keepAllowed && ALLOWED_ATTR[transformCaseFunc(name)])) _stripAttributeNode(element, attribute, name);
     }
   };
   const _walkTree = function _walkTree2(root, visit) {
@@ -1525,7 +1527,7 @@ function createDOMPurify() {
   };
   const _neutralizeSubtree = function _neutralizeSubtree2(root) {
     _walkTree(root, (node) => {
-      if (_readNodeType(node) === NODE_TYPE.element) _stripDisallowedAttributes(node);
+      if (_readNodeType(node) === NODE_TYPE.element) _stripAttributes(node, true);
     });
   };
   const _collectLiveNodes = function _collectLiveNodes2(root) {
@@ -1535,13 +1537,31 @@ function createDOMPurify() {
     }, true);
     return nodes;
   };
+  const _observeMirrorTargets = function _observeMirrorTargets2(before) {
+    let observer = null;
+    if (!MutationObserver) return observer;
+    arrayForEach(before, (node) => {
+      if (_readNodeType(node) === NODE_TYPE.element && transformCaseFunc(_readNodeName(node)) === "selectedcontent") {
+        observer = observer || new MutationObserver(() => void 0);
+        observer.observe(node, { childList: true });
+      }
+    });
+    return observer;
+  };
+  const _neutralizeMirrorCopies = function _neutralizeMirrorCopies2(observer) {
+    arrayForEach(observer.takeRecords(), (record) => {
+      arrayForEach(record.addedNodes, _neutralizeSubtree);
+      arrayForEach(record.removedNodes, _neutralizeSubtree);
+    });
+    observer.disconnect();
+  };
   const _neutralizeEscapedElements = function _neutralizeEscapedElements2(root, before) {
     const reachable = setCreate();
     arrayForEach(_collectLiveNodes(root), (node) => {
       if (_readNodeType(node) === NODE_TYPE.element) setAdd(reachable, node);
     });
     arrayForEach(before, (node) => {
-      if (_readNodeType(node) === NODE_TYPE.element && !setHas(reachable, node)) _stripDisallowedAttributes(node);
+      if (_readNodeType(node) === NODE_TYPE.element && !setHas(reachable, node)) _stripAttributes(node, true);
     });
   };
   const _neutralizeDiscarded = function _neutralizeDiscarded2(root, before) {
@@ -1554,6 +1574,10 @@ function createDOMPurify() {
     });
     _neutralizeEscapedElements(root, before);
     return rootRemoved;
+  };
+  const _failClosed = function _failClosed2(root, before) {
+    _neutralizeRoot(root);
+    _neutralizeDiscarded(root, before);
   };
   const MAX_UNVISITED_ROUNDS = 8;
   const _sanitizeUnvisitedNodes = function _sanitizeUnvisitedNodes2(root, before) {
@@ -1589,13 +1613,21 @@ function createDOMPurify() {
     while (node = iterator.nextNode()) {
       if (!setHas(original, node) || setHas(IN_PLACE_VISITED, node)) continue;
       if (inShadow) _executeHooks(hooks.uponSanitizeShadowNode, node, null);
-      _sanitizeElements(node, root);
-      _sanitizeAttributes(node, root);
-      if (_isDocumentFragment(node.content)) _sanitizeShadowDOM2(node.content);
+      _sanitizeNode(node, root);
     }
   };
   const _markVisited = function _markVisited2(node) {
-    if (IN_PLACE_VISITED) setAdd(IN_PLACE_VISITED, node);
+    if (!IN_PLACE_VISITED) return;
+    setAdd(IN_PLACE_VISITED, node);
+    const returns = mapGet(IN_PLACE_RETURNS, node);
+    if (returns === void 0) return;
+    if (returns >= MAX_UNVISITED_ROUNDS) throw typeErrorCreate("the tree kept changing during in-place sanitization; refusing to return it");
+    mapSet(IN_PLACE_RETURNS, node, returns + 1);
+  };
+  const _unmarkVisited = function _unmarkVisited2(node) {
+    if (!IN_PLACE_VISITED) return;
+    setDelete(IN_PLACE_VISITED, node);
+    if (mapGet(IN_PLACE_RETURNS, node) === void 0) mapSet(IN_PLACE_RETURNS, node, 0);
   };
   const _isPatchLinkageAttribute = function _isPatchLinkageAttribute2(lcName, lcTag) {
     if (!SAFE_FOR_XML) return false;
@@ -1630,7 +1662,7 @@ function createDOMPurify() {
     let leadingWhitespace = null;
     if (FORCE_BODY) dirty = "<remove></remove>" + dirty;
     else {
-      const matches2 = stringMatch(dirty, /^[\r\n\t ]+/);
+      const matches2 = stringMatch(dirty, LEADING_WHITESPACE);
       leadingWhitespace = matches2 && matches2[0];
     }
     if (PARSER_MEDIA_TYPE === "application/xhtml+xml" && NAMESPACE === HTML_NAMESPACE) dirty = '<html xmlns="http://www.w3.org/1999/xhtml"><head></head><body>' + dirty + "</body></html>";
@@ -1652,8 +1684,9 @@ function createDOMPurify() {
     return WHOLE_DOCUMENT ? doc3.documentElement : body;
   };
   const _createNodeIterator = function _createNodeIterator2(root) {
+    let characterDataOnly = arguments.length > 1 && arguments[1] !== void 0 ? arguments[1] : false;
     const doc3 = getOwnerDocument ? getOwnerDocument(root) : root.ownerDocument;
-    return createNodeIterator.call(doc3 || root, root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_COMMENT | NodeFilter.SHOW_TEXT | NodeFilter.SHOW_PROCESSING_INSTRUCTION | NodeFilter.SHOW_CDATA_SECTION, null);
+    return createNodeIterator.call(doc3 || root, root, (characterDataOnly ? 0 : NodeFilter.SHOW_ELEMENT) | NodeFilter.SHOW_COMMENT | NodeFilter.SHOW_TEXT | NodeFilter.SHOW_PROCESSING_INSTRUCTION | NodeFilter.SHOW_CDATA_SECTION, null);
   };
   const _stripTemplateExpressions = function _stripTemplateExpressions2(value) {
     value = stringReplace(value, MUSTACHE_EXPR$1, " ");
@@ -1669,13 +1702,64 @@ function createDOMPurify() {
       if (_isDocumentFragment(tmpl.content)) _scrubTemplateExpressions2(tmpl.content);
     });
   };
+  const TABLE_STRUCTURE = "table,tbody,thead,tfoot,tr,colgroup";
+  const TABLE_CONTENT = addToSet({}, [
+    "caption",
+    "colgroup",
+    "col",
+    "thead",
+    "tbody",
+    "tfoot",
+    "tr",
+    "td",
+    "th",
+    "style",
+    "script",
+    "template"
+  ]);
+  const _fosterTableContent = function _fosterTableContent2(root) {
+    var _root$querySelectorAl;
+    if (PARSER_MEDIA_TYPE === "application/xhtml+xml") return;
+    const structures = (_root$querySelectorAl = root.querySelectorAll) === null || _root$querySelectorAl === void 0 ? void 0 : _root$querySelectorAl.call(root, TABLE_STRUCTURE);
+    if (!structures || structures.length === 0) return;
+    arrayForEach(structures, (structure) => {
+      arrayForEach(arraySlice(getChildNodes(structure)), (child) => {
+        const nodeType = _readNodeType(child);
+        if (!(nodeType === NODE_TYPE.text ? regExpTest(NON_WHITESPACE, child.data) : nodeType === NODE_TYPE.element && !TABLE_CONTENT[stringToLowerCase(_readNodeName(child))])) return;
+        let table = structure;
+        while (table && stringToLowerCase(_readNodeName(table)) !== "table") table = table === root ? null : getParentNode(table);
+        const tableParent = table && table !== root ? getParentNode(table) : null;
+        if (tableParent) try {
+          tableParent.insertBefore(child, table);
+        } catch (_3) {
+        }
+      });
+    });
+  };
   const _scrubOwnCharacterData = function _scrubOwnCharacterData2(node) {
+    _fosterTableContent(node);
     node.normalize();
-    const doc3 = getOwnerDocument ? getOwnerDocument(node) : node.ownerDocument;
-    const walker = createNodeIterator.call(doc3 || node, node, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_COMMENT | NodeFilter.SHOW_CDATA_SECTION | NodeFilter.SHOW_PROCESSING_INSTRUCTION, null);
+    const walker = _createNodeIterator(node, true);
+    let previousText = null;
     let currentNode = walker.nextNode();
     while (currentNode) {
-      currentNode.data = _stripTemplateExpressions(currentNode.data);
+      let data = currentNode.data;
+      if (regExpTest(NUL, data)) {
+        data = stringReplace(data, NUL, "");
+        currentNode.data = data;
+      }
+      if (regExpTest(TMPL_MARKER, data)) {
+        data = _stripTemplateExpressions(data);
+        currentNode.data = data;
+      }
+      if (data && _readNodeType(currentNode) === NODE_TYPE.text) {
+        if (previousText) {
+          const tail = previousText.data;
+          const boundary = tail[tail.length - 1] + data[0];
+          if (regExpTest(TMPL_MARKER, boundary)) previousText.data = _stripTemplateExpressions(tail + data[0]);
+        }
+        previousText = currentNode;
+      }
       currentNode = walker.nextNode();
     }
   };
@@ -1685,21 +1769,20 @@ function createDOMPurify() {
     if (transformCaseFunc(realTagName) !== "form") return false;
     return typeof element.nodeName !== "string" || typeof element.textContent !== "string" || typeof element.removeChild !== "function" || element.attributes !== getAttributes2(element) || typeof element.removeAttribute !== "function" || typeof element.removeAttributeNode !== "function" || typeof element.getAttributeNode !== "function" || typeof element.setAttribute !== "function" || typeof element.namespaceURI !== "string" || typeof element.insertBefore !== "function" || typeof element.hasChildNodes !== "function" || element.nodeType !== getNodeType2(element) || element.childNodes !== getChildNodes(element);
   };
-  const _isDocumentFragment = function _isDocumentFragment2(value) {
-    if (!getNodeType2 || typeof value !== "object" || value === null) return false;
+  const _nodeTypeOf = function _nodeTypeOf2(value) {
+    if (!getNodeType2 || typeof value !== "object" || value === null) return null;
     try {
-      return getNodeType2(value) === NODE_TYPE.documentFragment;
+      const nodeType = getNodeType2(value);
+      return typeof nodeType === "number" ? nodeType : null;
     } catch (_3) {
-      return false;
+      return null;
     }
   };
+  const _isDocumentFragment = function _isDocumentFragment2(value) {
+    return _nodeTypeOf(value) === NODE_TYPE.documentFragment;
+  };
   const _isNode = function _isNode2(value) {
-    if (!getNodeType2 || typeof value !== "object" || value === null) return false;
-    try {
-      return typeof getNodeType2(value) === "number";
-    } catch (_3) {
-      return false;
-    }
+    return _nodeTypeOf(value) !== null;
   };
   function _executeHooks(hooks2, currentNode, data) {
     if (hooks2.length === 0) return;
@@ -1707,11 +1790,20 @@ function createDOMPurify() {
       hook.call(DOMPurify, currentNode, data, CONFIG);
     });
   }
-  const _isUnsafeNode = function _isUnsafeNode2(currentNode, tagName) {
-    if (SAFE_FOR_XML && currentNode.hasChildNodes() && !_isNode(currentNode.firstElementChild) && regExpTest(ELEMENT_MARKUP_PROBE, currentNode.textContent) && regExpTest(ELEMENT_MARKUP_PROBE, currentNode.innerHTML)) return true;
-    if (SAFE_FOR_XML && LITERAL_TEXT_ELEMENTS[tagName] && _readNodeType(currentNode) === NODE_TYPE.element && _readNamespaceURI(currentNode) === HTML_NAMESPACE && (_isNode(currentNode.firstElementChild) || typeof currentNode.textContent === "string" && regExpTest(ELEMENT_MARKUP_PROBE, currentNode.textContent))) return true;
-    if (currentNode.nodeType === NODE_TYPE.processingInstruction) return true;
-    if (SAFE_FOR_XML && currentNode.nodeType === NODE_TYPE.comment && regExpTest(COMMENT_MARKUP_PROBE, currentNode.data)) return true;
+  const _isMalformedElement = function _isMalformedElement2(currentNode, tagName) {
+    const isVoid = Boolean(VOID_ELEMENTS[tagName]);
+    const literal = Boolean(LITERAL_TEXT_ELEMENTS[tagName]);
+    if (!isVoid && !literal && !ESCAPABLE_TEXT_ELEMENTS[tagName]) return false;
+    if (_readNamespaceURI(currentNode) !== HTML_NAMESPACE) return false;
+    if (isVoid) return currentNode.hasChildNodes();
+    if (_isNode(currentNode.firstElementChild)) return true;
+    return literal && typeof currentNode.textContent === "string" && regExpTest(ELEMENT_MARKUP_PROBE, currentNode.textContent);
+  };
+  const _isUnsafeNode = function _isUnsafeNode2(currentNode, tagName, nodeType, root) {
+    if (SAFE_FOR_XML && nodeType === NODE_TYPE.element && !(tagName === "body" && getParentNode(currentNode) === root) && currentNode.hasChildNodes() && !_isNode(currentNode.firstElementChild) && regExpTest(ELEMENT_MARKUP_PROBE, currentNode.textContent) && regExpTest(ELEMENT_MARKUP_PROBE, currentNode.innerHTML)) return true;
+    if (SAFE_FOR_XML && nodeType === NODE_TYPE.element && _isMalformedElement(currentNode, tagName)) return true;
+    if (nodeType === NODE_TYPE.processingInstruction) return true;
+    if (SAFE_FOR_XML && nodeType === NODE_TYPE.comment && regExpTest(COMMENT_UNSAFE, currentNode.data)) return true;
     return false;
   };
   const _matchesNameCheck = function _matchesNameCheck2(check, name) {
@@ -1727,12 +1819,9 @@ function createDOMPurify() {
     if (KEEP_CONTENT && !FORBID_CONTENTS[tagName] && !FORBID_CONTENTS[stringToLowerCase(tagName)]) {
       const parentNode2 = getParentNode(currentNode);
       const childNodes = getChildNodes(currentNode);
-      if (childNodes && parentNode2) {
+      if (childNodes && parentNode2 && currentNode !== root) {
         const childCount = childNodes.length;
-        for (let i4 = childCount - 1; i4 >= 0; --i4) {
-          const hoisted = currentNode === root ? cloneNode(childNodes[i4], true) : childNodes[i4];
-          parentNode2.insertBefore(hoisted, getNextSibling(currentNode));
-        }
+        for (let i4 = childCount - 1; i4 >= 0; --i4) parentNode2.insertBefore(childNodes[i4], getNextSibling(currentNode));
       }
     }
     _forceRemove(currentNode);
@@ -1740,11 +1829,12 @@ function createDOMPurify() {
   };
   const _forkSharedAllowlist = function _forkSharedAllowlist2(hookList, set, defaultSet, setConfigSet) {
     if (hookList.length === 0) return set;
-    return set === defaultSet || set === setConfigSet ? clone(set) : set;
+    return set === defaultSet || set === setConfigSet ? cloneSet(set) : set;
   };
   const _handleHookDetachedNode = function _handleHookDetachedNode2(currentNode, root) {
     if (currentNode === root || getParentNode(currentNode) !== null) return false;
     if (IN_PLACE) _neutralizeSubtree(currentNode);
+    _unmarkVisited(currentNode);
     return true;
   };
   const _sanitizeElements = function _sanitizeElements2(currentNode, root) {
@@ -1756,25 +1846,19 @@ function createDOMPurify() {
       return true;
     }
     const tagName = transformCaseFunc(_readNodeName(currentNode));
+    const nodeType = _readNodeType(currentNode);
     ALLOWED_TAGS = _forkSharedAllowlist(hooks.uponSanitizeElement, ALLOWED_TAGS, DEFAULT_ALLOWED_TAGS, SET_CONFIG_ALLOWED_TAGS);
     _executeHooks(hooks.uponSanitizeElement, currentNode, {
       tagName,
       allowedTags: ALLOWED_TAGS
     });
     if (_handleHookDetachedNode(currentNode, root)) return true;
-    if (_isUnsafeNode(currentNode, tagName)) {
+    if (_isUnsafeNode(currentNode, tagName, nodeType, root)) {
       _forceRemove(currentNode);
       return true;
     }
-    if (FORBID_TAGS[tagName] || !(EXTRA_ELEMENT_HANDLING.tagCheck instanceof Function && EXTRA_ELEMENT_HANDLING.tagCheck(tagName)) && !ALLOWED_TAGS[tagName]) {
-      const removed = _sanitizeDisallowedNode(currentNode, tagName, root);
-      if (removed === false) {
-        _executeHooks(hooks.afterSanitizeElements, currentNode, null);
-        if (_handleHookDetachedNode(currentNode, root)) return true;
-      }
-      return removed;
-    }
-    if (_readNodeType(currentNode) === NODE_TYPE.element && !_checkValidNamespace(currentNode)) {
+    if ((FORBID_TAGS[tagName] || !(EXTRA_ELEMENT_HANDLING.tagCheck instanceof Function && EXTRA_ELEMENT_HANDLING.tagCheck(tagName)) && !ALLOWED_TAGS[tagName]) && _sanitizeDisallowedNode(currentNode, tagName, root)) return true;
+    if (nodeType === NODE_TYPE.element && !_checkValidNamespace(currentNode)) {
       _forceRemove(currentNode);
       return true;
     }
@@ -1782,9 +1866,10 @@ function createDOMPurify() {
       _forceRemove(currentNode);
       return true;
     }
-    if (SAFE_FOR_TEMPLATES && currentNode.nodeType === NODE_TYPE.text) {
-      const content = _stripTemplateExpressions(currentNode.textContent);
-      if (currentNode.textContent !== content) {
+    if (SAFE_FOR_TEMPLATES && nodeType === NODE_TYPE.text) {
+      const text2 = currentNode.textContent;
+      const content = _stripTemplateExpressions(text2);
+      if (text2 !== content) {
         arrayPush(DOMPurify.removed, { element: currentNode.cloneNode() });
         currentNode.textContent = content;
       }
@@ -1801,9 +1886,10 @@ function createDOMPurify() {
     if (ALLOW_ARIA_ATTR && regExpTest(ARIA_ATTR$1, lcName)) return true;
     if (!nameIsPermitted) return _isBasicCustomElement(lcTag) && _matchesNameCheck(CUSTOM_ELEMENT_HANDLING.tagNameCheck, lcTag) && _matchesNameCheck(CUSTOM_ELEMENT_HANDLING.attributeNameCheck, lcName, lcTag) || lcName === "is" && CUSTOM_ELEMENT_HANDLING.allowCustomizedBuiltInElements && _matchesNameCheck(CUSTOM_ELEMENT_HANDLING.tagNameCheck, value);
     if (URI_SAFE_ATTRIBUTES[lcName]) return true;
-    if (regExpTest(IS_ALLOWED_URI$1, stringReplace(value, ATTR_WHITESPACE$1, ""))) return true;
+    const compactValue = stringReplace(value, ATTR_WHITESPACE$1, "");
+    if (regExpTest(IS_ALLOWED_URI$1, compactValue)) return true;
     if ((lcName === "src" || lcName === "xlink:href" || lcName === "href") && lcTag !== "script" && stringIndexOf(value, "data:") === 0 && DATA_URI_TAGS[lcTag]) return true;
-    if (ALLOW_UNKNOWN_PROTOCOLS && !regExpTest(IS_SCRIPT_OR_DATA$1, stringReplace(value, ATTR_WHITESPACE$1, ""))) return true;
+    if (ALLOW_UNKNOWN_PROTOCOLS && !regExpTest(IS_SCRIPT_OR_DATA$1, compactValue)) return true;
     return !value;
   };
   const RESERVED_CUSTOM_ELEMENT_NAMES = addToSet({}, [
@@ -1843,13 +1929,13 @@ function createDOMPurify() {
     }
   };
   const _isUnsafeAttributeValue = function _isUnsafeAttributeValue2(name, value) {
-    if (SAFE_FOR_XML && regExpTest(/((--!?|])>)|<\/(style|script|title|xmp|textarea|noscript|iframe|noembed|noframes)/i, value)) return true;
-    return stringToLowerCase(name) === "attributename" && stringMatch(value, "href") !== null;
+    if (SAFE_FOR_XML && regExpTest(ATTR_VALUE_BREAKOUT, value)) return true;
+    return stringToLowerCase(name) === "attributename" && stringIndexOf(value, "href") !== -1;
   };
   const _sanitizeAttributes = function _sanitizeAttributes2(currentNode, root) {
     _executeHooks(hooks.beforeSanitizeAttributes, currentNode, null);
     if (_handleHookDetachedNode(currentNode, root)) return;
-    const attributes = currentNode.attributes;
+    const attributes = _readAttributes(currentNode);
     if (!attributes || _isClobbered(currentNode)) return;
     ALLOWED_ATTR = _forkSharedAllowlist(hooks.uponSanitizeAttribute, ALLOWED_ATTR, DEFAULT_ALLOWED_ATTR, SET_CONFIG_ALLOWED_ATTR);
     const hookEvent = {
@@ -1860,9 +1946,10 @@ function createDOMPurify() {
       forceKeepAttr: void 0
     };
     let l4 = attributes.length;
-    const lcTag = transformCaseFunc(currentNode.nodeName);
+    const lcTag = transformCaseFunc(_readNodeName(currentNode));
     while (l4--) {
       const attr = attributes[l4];
+      if (!attr) continue;
       const name = attr.name, namespaceURI = attr.namespaceURI, attrValue = attr.value;
       const lcName = transformCaseFunc(name);
       const initValue = attrValue;
@@ -1905,15 +1992,18 @@ function createDOMPurify() {
     _executeHooks(hooks.afterSanitizeAttributes, currentNode, null);
     _handleHookDetachedNode(currentNode, root);
   };
+  const _sanitizeNode = function _sanitizeNode2(node, root) {
+    _sanitizeElements(node, root);
+    _sanitizeAttributes(node, root);
+    if (_isDocumentFragment(node.content)) _sanitizeShadowDOM2(node.content);
+  };
   const _sanitizeShadowDOM2 = function _sanitizeShadowDOM(fragment2) {
     let shadowNode = null;
     const shadowIterator = _createNodeIterator(fragment2);
     _executeHooks(hooks.beforeSanitizeShadowDOM, fragment2, null);
     while (shadowNode = shadowIterator.nextNode()) {
       _executeHooks(hooks.uponSanitizeShadowNode, shadowNode, null);
-      _sanitizeElements(shadowNode, fragment2);
-      _sanitizeAttributes(shadowNode, fragment2);
-      if (_isDocumentFragment(shadowNode.content)) _sanitizeShadowDOM2(shadowNode.content);
+      _sanitizeNode(shadowNode, fragment2);
       if (_readNodeType(shadowNode) === NODE_TYPE.element) {
         const innerSr = getShadowRoot(shadowNode);
         if (_isDocumentFragment(innerSr)) {
@@ -1965,7 +2055,7 @@ function createDOMPurify() {
       }
     }
   };
-  DOMPurify.sanitize = function(dirty) {
+  const _sanitize = function _sanitize2(dirty) {
     let cfg = arguments.length > 1 && arguments[1] !== void 0 ? arguments[1] : {};
     let body = null;
     let importedNode = null;
@@ -1982,59 +2072,65 @@ function createDOMPurify() {
       ALLOWED_TAGS = SET_CONFIG_ALLOWED_TAGS;
       ALLOWED_ATTR = SET_CONFIG_ALLOWED_ATTR;
     } else _parseConfig(cfg);
-    if (hooks.uponSanitizeElement.length > 0 || hooks.uponSanitizeAttribute.length > 0) ALLOWED_TAGS = clone(ALLOWED_TAGS);
-    if (hooks.uponSanitizeAttribute.length > 0) ALLOWED_ATTR = clone(ALLOWED_ATTR);
+    ACTIVE_CONFIG = CONFIG;
     DOMPurify.removed = [];
     const inPlace = IN_PLACE && typeof dirty !== "string" && _isNode(dirty);
     let inPlaceNodes = [];
     const outerVisited = IN_PLACE_VISITED;
+    const outerReturns = IN_PLACE_RETURNS;
     if (inPlace) {
       _neutralizePatchLinkage(dirty);
+      inPlaceNodes = _collectLiveNodes(dirty);
       const nn2 = _readNodeName(dirty);
       if (typeof nn2 === "string") {
         const tagName = transformCaseFunc(nn2);
         if (!ALLOWED_TAGS[tagName] || FORBID_TAGS[tagName]) {
-          _neutralizeRoot(dirty);
+          _failClosed(dirty, inPlaceNodes);
           throw typeErrorCreate("root node is forbidden and cannot be sanitized in-place");
         }
       }
       if (_isClobbered(dirty)) {
-        _neutralizeRoot(dirty);
+        _failClosed(dirty, inPlaceNodes);
         throw typeErrorCreate("root node is clobbered and cannot be sanitized in-place");
       }
-      inPlaceNodes = _collectLiveNodes(dirty);
       IN_PLACE_VISITED = setCreate();
+      IN_PLACE_RETURNS = mapCreate();
     } else if (_isNode(dirty)) {
       body = _initDocument("<!---->");
-      importedNode = body.ownerDocument.importNode(dirty, true);
-      if (importedNode.nodeType === NODE_TYPE.element && importedNode.nodeName === "BODY") body = importedNode;
-      else if (importedNode.nodeName === "HTML") body = importedNode;
-      else body.appendChild(importedNode);
+      const scratchDocument = body.ownerDocument;
+      importedNode = scratchDocument.importNode(dirty, true);
+      const isHtmlElement = importedNode.nodeType === NODE_TYPE.element && _readNamespaceURI(importedNode) === HTML_NAMESPACE;
+      if (isHtmlElement && scratchDocument.body && importedNode.nodeName === "BODY") {
+        scratchDocument.documentElement.replaceChild(importedNode, scratchDocument.body);
+        body = importedNode;
+      } else if (isHtmlElement && importedNode.nodeName === "HTML") {
+        scratchDocument.replaceChild(importedNode, scratchDocument.documentElement);
+        body = importedNode;
+      } else body.appendChild(importedNode);
       _sanitizeAttachedShadowRoots(body);
     } else {
-      if (!RETURN_DOM && !SAFE_FOR_TEMPLATES && !WHOLE_DOCUMENT && dirty.indexOf("<") === -1) return trustedTypesPolicy && RETURN_TRUSTED_TYPE ? _createTrustedHTML(dirty) : dirty;
+      if (!RETURN_DOM && !SAFE_FOR_TEMPLATES && !WHOLE_DOCUMENT && dirty.indexOf("<") === -1) return _signOutput(dirty);
       body = _initDocument(dirty);
       if (!body) return RETURN_DOM ? null : RETURN_TRUSTED_TYPE ? emptyHTML : "";
     }
     if (body && FORCE_BODY) _forceRemove(body.firstChild);
     const walkRoot = inPlace ? dirty : body;
+    let mirrorObserver = null;
     try {
-      if (inPlace) _sanitizeAttachedShadowRoots(dirty);
-      const nodeIterator = _createNodeIterator(walkRoot);
-      while (currentNode = nodeIterator.nextNode()) {
-        _sanitizeElements(currentNode, walkRoot);
-        _sanitizeAttributes(currentNode, walkRoot);
-        if (_isDocumentFragment(currentNode.content)) _sanitizeShadowDOM2(currentNode.content);
+      if (inPlace) {
+        mirrorObserver = _observeMirrorTargets(inPlaceNodes);
+        _sanitizeAttachedShadowRoots(dirty);
       }
+      const nodeIterator = _createNodeIterator(walkRoot);
+      while (currentNode = nodeIterator.nextNode()) _sanitizeNode(currentNode, walkRoot);
       if (inPlace) _sanitizeUnvisitedNodes(dirty, inPlaceNodes);
     } catch (error) {
-      if (inPlace) {
-        _neutralizeRoot(dirty);
-        _neutralizeDiscarded(dirty, inPlaceNodes);
-      }
+      if (inPlace) _failClosed(dirty, inPlaceNodes);
       throw error;
     } finally {
+      if (mirrorObserver) _neutralizeMirrorCopies(mirrorObserver);
       IN_PLACE_VISITED = outerVisited;
+      IN_PLACE_RETURNS = outerReturns;
     }
     if (inPlace) {
       if (_neutralizeDiscarded(dirty, inPlaceNodes)) throw typeErrorCreate("a node selected for removal could not be safely returned; refusing to sanitize in place");
@@ -2050,10 +2146,29 @@ function createDOMPurify() {
       if (ALLOWED_ATTR.shadowroot || ALLOWED_ATTR.shadowrootmode) returnNode = importNode.call(originalDocument, returnNode, true);
       return returnNode;
     }
+    if (SAFE_FOR_TEMPLATES) _scrubOwnCharacterData(body);
     let serializedHTML = WHOLE_DOCUMENT ? body.outerHTML : body.innerHTML;
     if (WHOLE_DOCUMENT && ALLOWED_TAGS["!doctype"] && body.ownerDocument && body.ownerDocument.doctype && body.ownerDocument.doctype.name && regExpTest(DOCTYPE_NAME, body.ownerDocument.doctype.name)) serializedHTML = "<!DOCTYPE " + body.ownerDocument.doctype.name + ">\n" + serializedHTML;
-    if (SAFE_FOR_TEMPLATES) serializedHTML = _stripTemplateExpressions(serializedHTML);
-    return trustedTypesPolicy && RETURN_TRUSTED_TYPE ? _createTrustedHTML(serializedHTML) : serializedHTML;
+    return _signOutput(serializedHTML);
+  };
+  DOMPurify.sanitize = function(dirty) {
+    let cfg = arguments.length > 1 && arguments[1] !== void 0 ? arguments[1] : {};
+    const outerConfig = ACTIVE_CONFIG;
+    const outerTags = ALLOWED_TAGS;
+    const outerAttr = ALLOWED_ATTR;
+    const outerRemoved = DOMPurify.removed;
+    ACTIVE_CONFIG = null;
+    try {
+      return _sanitize(dirty, cfg);
+    } finally {
+      ACTIVE_CONFIG = outerConfig;
+      if (outerConfig) {
+        if (!SET_CONFIG) _parseConfig(outerConfig);
+        ALLOWED_TAGS = outerTags;
+        ALLOWED_ATTR = outerAttr;
+        DOMPurify.removed = outerRemoved;
+      }
+    }
   };
   DOMPurify.setConfig = function() {
     let cfg = arguments.length > 0 && arguments[0] !== void 0 ? arguments[0] : {};

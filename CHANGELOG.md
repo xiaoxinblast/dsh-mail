@@ -1,3 +1,9 @@
+# 0.1.43 — 2026-12-09
+
+- 升级 DOMPurify 3.4.17 → 3.5.1：GitHub 安全公告（GHSA-qm7q-q8h9-jg8q、GHSA-hrxw-jjj6-2g2j）标记 3.4.18 及更早版本存在 SAFE_FOR_TEMPLATES 绕过，`npm audit --omit=dev --audit-level=high` 因此从 12 月 7 日起判为 1 个高危漏洞。本应用没有开启 SAFE_FOR_TEMPLATES，仍按安全审计要求升级到 3.5.1，`npm audit` 恢复 0 漏洞。
+- 修复 GitHub Actions「Verify」工作流因此导致的持续失败：此前每次推送都会在依赖审计步骤失败（Windows 任务随之被取消），并给仓库所有者发送失败通知邮件；升级后该步骤通过。
+- 验证：`npm ci`、`npm test`（152 项：150 通过、0 失败、2 项环境检查跳过）、`npm run build`、`npm run check`、`npm pack --dry-run`、`npm audit --omit=dev --audit-level=high` 全部通过；引用净化、脚本隔离、发送预览和写信界面回归（阅读写信 12 组、阅读复核 7 组、发送预览 3 组、写信/预览行距 6 组）全部通过，页面错误为 0。
+
 # 0.1.42 — 2026-12-09
 
 - 统一写信界面与发送预览的行距：编辑器段落改为与预览相同的 14px/1.7 行高、段落之间不留额外边距；发送预览的正文改用和最终发出邮件相同的逐行块渲染，不再给 `<p>` 加浏览器默认段落边距。现在两个界面的行间距一致，空一行就是一行。

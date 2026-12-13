@@ -34,7 +34,7 @@ $install = Join-Path $out "install-$($archiveHash.Substring(0,16))"
 New-Item -ItemType Directory -Path $install -Force | Out-Null
 $dependencies = [ordered]@{}
 # Actual official boot/Loader and host services, pinned to the selected release.
-$services = @('dsh-app-boot','dsh-system-prompt','dsh-tools','dsh-typert-registry','dsh-llm','dsh-session','dsh-credentials','dsh-home-paths','dsh-typert-protocol','dsh-session-projection','dsh-agent','dsh-agent-preset-registry')
+$services = @('dsh-app-boot','dsh-system-prompt','dsh-tools','dsh-typert-registry','dsh-llm','dsh-session-store','dsh-session-data-persisted','dsh-credentials','dsh-home-paths','dsh-typert-protocol','dsh-session-projection','dsh-agent','dsh-agent-preset-registry','dsh-tool-registry-native')
 foreach ($name in $services) { $dependencies["@deepseek-ai/$name"] = $Version }
 foreach ($peer in $manifest.peerDependencies.PSObject.Properties) {
     if ($peer.Name -eq '@deepseek-ai/dsh' -or $peer.Name.StartsWith('@deepseek-ai/dsh-')) { $dependencies[$peer.Name] = $Version }

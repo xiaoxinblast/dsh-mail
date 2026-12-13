@@ -14,8 +14,6 @@ export function aiModelSelection(ctx, context) {
   const current = agent?.model?.current?.();
   if (current?.provider && current?.model) return current;
   const session = agent?.session;
-  const pending = session && ctx.get("sessionProjections")?.stateOf(session, "modelSelection")?.pending;
-  if (pending) return pending;
   const header = session?.requestHeader();
   if (header) return { provider: header.config.provider, model: header.config.model, ...(header.adapterDefaults?.reasoningEffort || !header.config.reasoningEffort ? {} : { reasoningEffort: header.config.reasoningEffort }) };
   return ctx.get("agentDefaultModel")?.currentSelection();
@@ -25,7 +23,7 @@ export function createAiRunner(ctx) {
   const runner = async ({ task, language, instruction, style, context, signal }) => {
     const service = ctx.get("mailWorkbench")?.service, controller = ctx.get("sessionController"), agent = context.agent;
     requireValue(controller && agent && context.sessionId && context.quickRunId, "AI_UNAVAILABLE", "请通过邮箱快捷入口连接同一邮箱助手会话后重试。");
-    requireValue(ctx.get("sessionProjections")?.stateOf(agent.session, "agentPreset") === "dsh-mail", "AI_UNAVAILABLE", "快捷任务只能使用邮箱助手会话，请重新连接邮箱助手。");
+    requireValue(ctx.get("agentPresets")?.presetForSession(agent.session) === "dsh-mail", "AI_UNAVAILABLE", "快捷任务只能使用邮箱助手会话，请重新连接邮箱助手。");
     const run = service.quickAi.read(context.quickRunId, context.sessionId);
     requireValue(agent.status !== "running", "AI_BUSY", "邮箱助手正在处理任务。");
     const selection = aiModelSelection(ctx, context);

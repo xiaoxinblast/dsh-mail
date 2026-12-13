@@ -1,6 +1,6 @@
 # 有界兼容与 Windows 自动回归
 
-宿主与所有 DSH peers 使用同一范围：`>=0.2.2-rc.2 <0.2.3-0`。Mail 0.1.29 的同一个 tarball 在 Windows 的 rc.2 和 rc.3 隔离 SDK 中验证通过，因此保留 rc.2 下界。范围覆盖后续同补丁 RC 和 `0.2.2` 正式版；它不是对所有未来版本的实测承诺。`0.2.3-0`、`0.2.3-rc.1` 及更高版本均需另行评估。
+宿主与所有 DSH peers 使用同一范围：`>=0.3.0-rc.1 <0.3.1-0`。Mail 0.1.45 的同一个 tarball 已用本机 0.3.0-rc.1 安装包解包出的 SDK 验证通过，因此保留下界；每日 Windows 回归会在隔离 SDK 中复验。范围覆盖后续同补丁 RC 和 `0.3.0` 正式版；它不是对所有未来版本的实测承诺。`0.3.1-0`、`0.3.1-rc.1` 及更高版本均需另行评估。
 
 工作流和 release 选择、去重逻辑复用自 [RAG Memory 试点 6c0ea2f](https://github.com/xiaoxinblast/DSH-RAG-Memory/blob/6c0ea2fb3ed4b2588b7fcceddf076407920f5b17/docs/compatibility-ci.md)，Mail 保留自己的范围、依赖列表和业务断言。
 
@@ -8,7 +8,7 @@
 
 `.github/workflows/dsh-compatibility.yml` 每天 **07:43 UTC** 检查一次，也支持手动执行：
 
-- `version` 为精确官方版本（例如 `0.2.2-rc.4`，可带 `dsh-v` 前缀）；留空则分页调用 `deepseek-ai/deepseek-harness` 的 **List releases**，按 SemVer 选最高的已发布 RC/正式版。忽略草稿、未发布记录、其他产品、alpha/beta 和无效标签，不使用 `/latest`。
+- `version` 为精确官方版本（例如 `0.3.0-rc.1`，可带 `dsh-v` 前缀）；留空则分页调用 `deepseek-ai/deepseek-harness` 的 **List releases**，按 SemVer 选最高的已发布 RC/正式版。忽略草稿、未发布记录、其他产品、alpha/beta 和无效标签，不使用 `/latest`。
 - 同一插件提交 SHA 下，已完成的 `Windows smoke (<版本>)` job 即为一次尝试；成功、失败和取消都计入，跳过不算。工作流并发组将选择和测试串行化，不依赖缓存标记或 artifact 的保留期。
 - 已测试版本显示 `already-tested` 并跳过安装。手动勾选 `retry` 才重复尝试；新插件提交会重新测试。删除运行历史会丢失对应去重记录。
 - 范围外的官方版本在选择阶段显示 **`needs-validation`** 并使工作流失败；记录上游版本、范围与插件 SHA，不安装、不激活、不写豁免、不修改范围、不发布版本。
@@ -34,7 +34,7 @@
 
 ## 固定环境与权限
 
-- GitHub 托管 `windows-2022`，Node **24.21.0**，npm **11.12.1**；根目录依赖由提交的锁文件固定，SemVer **7.8.5**。
+- GitHub 托管 `windows-2022`，Node **24.22.3**，npm **11.12.1**；根目录依赖由提交的锁文件固定，SemVer **7.8.5**。
 - checkout、setup-node 和 upload-artifact 固定到已核对的完整官方提交 SHA；checkout 不保存 Git 凭据。
 - 工作流只有 `contents: read`、`actions: read`；smoke job 仅 `contents: read`。API token 只给选择步骤，无仓库写入、issue/PR、云模型或邮件密钥。
 - SDK 直接依赖固定到所选官方 release 的精确版本。上游传递依赖按其声明正常解析，完整安装锁文件随 artifact 保存；这不声称是桌面安装包的逐字节镜像。
@@ -44,8 +44,8 @@
 
 ```powershell
 npm ci --ignore-scripts --no-audit --no-fund
-./scripts/ci/windows-smoke.ps1 -Version 0.2.2-rc.2
-./scripts/ci/windows-smoke.ps1 -Version 0.2.2-rc.3 -Archive .cache/compatibility/0.2.2-rc.2/dsh-mail-0.1.29.tgz
+./scripts/ci/windows-smoke.ps1 -Version 0.3.0-rc.1
+./scripts/ci/windows-smoke.ps1 -Version <下一个已发布版本> -Archive .cache/compatibility/0.3.0-rc.1/dsh-mail-0.1.45.tgz
 ```
 
 两个 `result.json` 的 `archiveSha256` 必须相同，且 `status` 都为 `passed`。`-Archive` 复用同一安装包，不重建；新摘要使用新安装目录以避免复用同版本旧包。脚本会替换本次进程的 `DSH_SDK_MODULES`，不修改原 SDK 或日常配置。

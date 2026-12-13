@@ -10,11 +10,13 @@ import { SystemPrompt } from "@deepseek-ai/dsh-system-prompt";
 import { ToolsService } from "@deepseek-ai/dsh-tools";
 import { TypertRegistry } from "@deepseek-ai/dsh-typert-registry";
 import { LlmRuntime } from "@deepseek-ai/dsh-llm";
-import { SessionStore } from "@deepseek-ai/dsh-session";
+import { SessionStore } from "@deepseek-ai/dsh-session-store";
+import { PersistedSessionDataService } from "@deepseek-ai/dsh-session-data-persisted";
 import { CredentialProvider } from "@deepseek-ai/dsh-credentials";
 import { SessionProjectionRegistry } from "@deepseek-ai/dsh-session-projection";
 import { AgentRegistry } from "@deepseek-ai/dsh-agent";
 import { AgentPresetRegistry } from "@deepseek-ai/dsh-agent-preset-registry";
+import * as nativeToolRegistry from "@deepseek-ai/dsh-tool-registry-native";
 import { inRange } from "./contracts.mjs";
 
 class SyntheticCredentials extends CredentialProvider { async resolve() { throw new Error("No credentials in mail compatibility smoke"); } }
@@ -49,7 +51,7 @@ try {
     host.logger.exporter({ levels: { default: 2 }, export: m => {
       if (m.type === "warn" || m.type === "error") errors.push(m.args.map(String).join(" "));
     } });
-    for (const [plugin, options] of [[SystemPrompt, {}], [ToolsService], [TypertRegistry], [LlmRuntime], [SessionStore], [SyntheticCredentials], [SessionProjectionRegistry], [AgentRegistry], [AgentPresetRegistry, { default: "dsh-mail" }]]) await host.plugin(plugin, options);
+    for (const [plugin, options] of [[SystemPrompt, {}], [ToolsService], [nativeToolRegistry], [TypertRegistry], [LlmRuntime], [SessionStore], [SyntheticCredentials], [PersistedSessionDataService], [SessionProjectionRegistry], [AgentRegistry], [AgentPresetRegistry, { default: "dsh-mail" }]]) await host.plugin(plugin, options);
   });
   const activatePreset = async () => {
     // Mail Agent belongs in an actual preset scope; loading it globally would mask every agent.
@@ -58,8 +60,8 @@ try {
     assert.equal((await ctx.agentPresets.resolve("dsh-mail")).broken, undefined);
     const lease = await ctx.agentPresets.acquireScope("dsh-mail");
     try {
-      assert.equal(ctx.tools.definitions(lease.key).filter(t => t.name.startsWith("mail_")).length, 10);
-      assert.equal(ctx.tools.definitions().filter(t => t.name.startsWith("mail_")).length, 0, "mail tools must stay scoped");
+      assert.equal(ctx.tools.getAll(lease.key).filter(t => t.name.startsWith("mail_")).length, 10);
+      assert.equal(ctx.tools.getAll().filter(t => t.name.startsWith("mail_")).length, 0, "mail tools must stay scoped");
     } finally { await lease[Symbol.asyncDispose](); }
   };
   const guardService = async () => {

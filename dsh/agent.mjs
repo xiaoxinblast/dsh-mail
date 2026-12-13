@@ -27,7 +27,7 @@ const descriptions = {
   mail_jobs: "查看后台任务、待确认操作与提醒；jobs.cancel/retry(id)。状态未知的远程修改不能盲目重试。"
 };
 export function apply(ctx) {
-  ctx.tools.restrict({ deny: [...ctx.tools.view().knownNames] });
+  ctx.tools.restrict({ deny: ctx.tools.getAll().map((tool) => tool.name) });
   ctx.on("agent/pre-step", async ({ agent, step, signal }, next) => {
     const decision = await next();
     if (decision.kind === "reject" || signal.aborted || step !== 1) return decision;

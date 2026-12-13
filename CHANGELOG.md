@@ -1,3 +1,11 @@
+# 0.1.45 — 2026-12-13
+
+- 适配 DeepSeek Harness **0.3.0-rc.1**：兼容范围改为 `>=0.3.0-rc.1 <0.3.1-0`，四个 DSH peer 与 `engines.node`（`^24.22.3 || >=26.13.1`）同步；不使用版本豁免。
+- 修复 0.3.0 下邮箱助手预设无法加载：预设移除已改名的 `@deepseek-ai/dsh-tool-executor-native` 行，工具改由宿主 base 的原生根工具注册表提供；工具隔离改用 `ctx.tools.getAll()`，不再调用已删除的 `ctx.tools.view()`。
+- 快捷 AI 的会话预设检查改读 `agentPresets.presetForSession()`，不再使用已弃用的 `sessionProjections.stateOf()`。
+- Windows 兼容回归同步 0.3.0 API：packed smoke 使用 `@deepseek-ai/dsh-session-store`、`session-data-persisted`、`tool-registry-native` 与 `ctx.tools.getAll()`，工作流 Node 固定为 24.22.3。
+- 验证：完整 152 项测试通过（150 通过、0 失败、2 项环境检查跳过）；使用本机已安装 DSH 0.3.0-rc.1 解包出的 SDK 运行实际 peer 加载测试 2 项全过；同一份 `npm pack` 产物在隔离宿主中通过激活、预设作用域、十组邮件工具、UI RPC、本地邮件导入/搜索/读取、草稿与重启持久化；在仓库隔离的 0.3.0-rc.1 Web Host 中实际渲染 DSH Mail 主界面、阅读和写信，页面错误为 0；`npm run build`、`npm run check`、`git diff --check` 通过，版本与锁文件均为 0.1.45。未安装到日常 DSH profile。
+
 # 0.1.44 — 2026-12-09
 
 - 修复「查看邮件」界面没有跟随行距修复：阅读界面此前直接按邮件存储的 HTML 显示，旧版本（0.1.41 及以前）发出的邮件带 `<p>` 段落边距，所以在阅读页里看起来还是空两行。现在打开本机写并发出的邮件（含「已发送」副本、其他文件夹里的同一封邮件副本）时，正文按写信界面的逐行块显示——空一行就是一行、行距与写信/预览一致；引用原文仍显示为引用卡片。是否本机撰写按已发送草稿的 Message-ID 判断，别人发来的邮件保持发送方原格式不动。

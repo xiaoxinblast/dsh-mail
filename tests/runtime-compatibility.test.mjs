@@ -8,8 +8,8 @@ import packageInfo from "../package.json" with { type: "json" };
 import { inRange } from "../scripts/ci/contracts.mjs";
 
 test("plugin metadata has a bounded DSH compatibility range without version exemption", () => {
-  assert.equal(packageInfo.engines.dsh, ">=0.2.2-rc.2 <0.2.3-0");
-  assert.equal(packageInfo.engines.node, ">=24.9.0");
+  assert.equal(packageInfo.engines.dsh, ">=0.3.0-rc.1 <0.3.1-0");
+  assert.equal(packageInfo.engines.node, "^24.22.3 || >=26.13.1");
   for (const range of Object.values(packageInfo.peerDependencies)) assert.equal(range, packageInfo.engines.dsh);
 });
 
@@ -20,8 +20,8 @@ test("native plugin and Agent load with the actual target DSH packages", { skip:
   const { evaluatePluginCompatibility, getDshRuntimeVersion } = await import(pathToFileURL(require.resolve("@deepseek-ai/dsh-app-boot")));
   assert.equal(getDshRuntimeVersion(), runtime.version);
   assert.equal(evaluatePluginCompatibility(packageInfo), undefined);
-  const previous = evaluatePluginCompatibility({ ...packageInfo, engines: { ...packageInfo.engines, dsh: ">=0.2.3-0" } });
-  assert.deepEqual(previous.requirements, { "engines.dsh": ">=0.2.3-0" });
+  const previous = evaluatePluginCompatibility({ ...packageInfo, engines: { ...packageInfo.engines, dsh: ">=0.3.1-0" } });
+  assert.deepEqual(previous.requirements, { "engines.dsh": ">=0.3.1-0" });
   assert.equal(previous.runtimeVersion, runtime.version);
   assert.equal(previous.exempted, false);
   const { engines, ...peerManifest } = packageInfo;
@@ -38,7 +38,7 @@ test("native plugin and Agent load with the actual target DSH packages", { skip:
     assert.equal(typeof plugin.apply, "function"); assert.equal(typeof agent.apply, "function");
     const hooks = new Map(), definitions = [], masks = [];
     let reads = 0;
-    agent.apply({ tools: { view: () => ({ knownNames: new Set(["pwsh", "web_fetch"]) }), restrict: (mask) => masks.push(mask), register: (definition) => definitions.push(definition) }, on: (event, fn) => hooks.set(event, fn), systemPrompt: { section() {} }, mailWorkbench: { service: { assistantSource: async (id) => { assert.equal(id, "mail-session"); reads++; return { message: { text: "Full quoted mail" } }; } } } });
+    agent.apply({ tools: { getAll: () => [{ name: "pwsh" }, { name: "web_fetch" }], restrict: (mask) => masks.push(mask), register: (definition) => definitions.push(definition) }, on: (event, fn) => hooks.set(event, fn), systemPrompt: { section() {} }, mailWorkbench: { service: { assistantSource: async (id) => { assert.equal(id, "mail-session"); reads++; return { message: { text: "Full quoted mail" } }; } } } });
     assert.deepEqual(masks, [{ deny: ["pwsh", "web_fetch"] }]); assert.equal(definitions.length, 10);
     const decision = { kind: "enter", messages: [] }, event = { agent: { session: { header: { id: "mail-session" } } }, step: 1, signal: new AbortController().signal };
     const admitted = await hooks.get("agent/pre-step")(event, async () => decision);
@@ -48,11 +48,11 @@ test("native plugin and Agent load with the actual target DSH packages", { skip:
     let statusListener;
     const sourceAgent = { status: "idle", cancel() { this.status = "idle"; }, model: { current: () => ({ provider: "fixture", model: "native-current" }) } };
     const quick = { id: "quick-one" };
-    const services = { sessionProjections: { stateOf: () => "dsh-mail" }, mailWorkbench: { service: { quickAi: { read: () => quick }, settings: () => ({ calendarTimeZone: "Asia/Hong_Kong" }) } }, sessionController: { async prompt(request, signal) { assert.equal(request.sessionId, "mail-session"); assert.equal(request.requestId, "quick-one"); assert.match(request.content[0].text, /邮件快捷任务/); assert.doesNotMatch(request.content[0].text, /mail_results|quick-one/); sourceAgent.status = "running"; setTimeout(() => { quick.output = { text: "合成译文" }; sourceAgent.status = "idle"; statusListener({ agent: sourceAgent }); }, 5); } } };
+    const services = { agentPresets: { presetForSession: () => "dsh-mail" }, mailWorkbench: { service: { quickAi: { read: () => quick }, settings: () => ({ calendarTimeZone: "Asia/Hong_Kong" }) } }, sessionController: { async prompt(request, signal) { assert.equal(request.sessionId, "mail-session"); assert.equal(request.requestId, "quick-one"); assert.match(request.content[0].text, /邮件快捷任务/); assert.doesNotMatch(request.content[0].text, /mail_results|quick-one/); sourceAgent.status = "running"; setTimeout(() => { quick.output = { text: "合成译文" }; sourceAgent.status = "idle"; statusListener({ agent: sourceAgent }); }, 5); } } };
     const modelCtx = { get: (key) => services[key], on: (event, listener) => { assert.equal(event, "agent/status"); statusListener = listener; return () => {}; } }, runner = createAiRunner(modelCtx), signal = new AbortController().signal;
     const result = await runner({ task: "translateMessage", language: "简体中文", instruction: "", style: "professional", context: { agent: sourceAgent, sessionId: "mail-session", quickRunId: "quick-one" }, signal });
     assert.equal(result.text, "合成译文"); assert.equal(result.model, "fixture/native-current");
-    services.sessionProjections.stateOf = () => "standard"; await assert.rejects(runner({ task: "summary", context: { agent: sourceAgent, sessionId: "mail-session", quickRunId: "quick-one" }, signal }), { code: "AI_UNAVAILABLE" });
+    services.agentPresets.presetForSession = () => "standard"; await assert.rejects(runner({ task: "summary", context: { agent: sourceAgent, sessionId: "mail-session", quickRunId: "quick-one" }, signal }), { code: "AI_UNAVAILABLE" });
     await assert.rejects(runner({ task: "summary", context: {}, signal }), { code: "AI_UNAVAILABLE" });
     const { Context } = await import(pathToFileURL(require.resolve("@deepseek-ai/cordis")));
     const ctx = new Context(), calls = [];

@@ -4,7 +4,7 @@
 - 修复 0.3.0 下邮箱助手预设无法加载：预设移除已改名的 `@deepseek-ai/dsh-tool-executor-native` 行，工具改由宿主 base 的原生根工具注册表提供；工具隔离改用 `ctx.tools.getAll()`，不再调用已删除的 `ctx.tools.view()`。
 - 快捷 AI 的会话预设检查改读 `agentPresets.presetForSession()`，不再使用已弃用的 `sessionProjections.stateOf()`。
 - Windows 兼容回归同步 0.3.0 API：packed smoke 使用 `@deepseek-ai/dsh-session-store`、`session-data-persisted`、`tool-registry-native` 与 `ctx.tools.getAll()`，工作流 Node 固定为 24.22.3。
-- 验证：完整 152 项测试通过（150 通过、0 失败、2 项环境检查跳过）；使用本机已安装 DSH 0.3.0-rc.1 解包出的 SDK 运行实际 peer 加载测试 2 项全过；同一份 `npm pack` 产物在隔离宿主中通过激活、预设作用域、十组邮件工具、UI RPC、本地邮件导入/搜索/读取、草稿与重启持久化；在仓库隔离的 0.3.0-rc.1 Web Host 中实际渲染 DSH Mail 主界面、阅读和写信，页面错误为 0；`npm run build`、`npm run check`、`git diff --check` 通过，版本与锁文件均为 0.1.45。未安装到日常 DSH profile。
+- 验证：使用 DSH 自带 Node 24.22.3 运行完整 152 项测试，151 通过、0 失败、1 项 Windows 通知身份检查跳过（含本机 DSH 0.3.0-rc.1 解包 SDK 的真实 peer 加载测试）；同一份 `npm pack` 产物在 Node 24.22.3 的隔离宿主中通过激活、预设作用域、十组邮件工具、UI RPC、本地邮件导入/搜索/读取、草稿与重启持久化；在仓库隔离的 DSH 0.3.0-rc.1 Web Host（同一 Node 24.22.3）中实际渲染 DSH Mail 主界面、阅读和写信，页面错误为 0；`npm run build`、`npm run check`、`git diff --check` 通过，版本与锁文件均为 0.1.45。未安装到日常 DSH profile。
 
 # 0.1.44 — 2026-12-09
 

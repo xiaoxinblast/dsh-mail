@@ -4,10 +4,10 @@
 
 - 本机桌面程序 `D:/AI/DSH/DeepSeek Harness.exe` 的 FileVersion 为 `0.3.0-rc.1`。旧插件声明 `engines.dsh: >=0.2.2-rc.2 <0.2.3-0`，会被 0.3.0 的兼容性预检拒绝；同时 0.3.0 源码中已没有 `ctx.tools.view()`，`@deepseek-ai/dsh-tool-executor-native` 已改名为 `@deepseek-ai/dsh-tool-registry-native`，旧的邮箱助手预设会因此在加载前失败。
 - 修改仅涉及兼容元数据、邮箱助手预设、后端工具/预设读取和验证脚本：兼容范围改为 `>=0.3.0-rc.1 <0.3.1-0`，Node 引擎改为 `^24.22.3 || >=26.13.1`；预设移除 `dsh-tool-executor-native` 行，工具由宿主 base 的原生根注册表提供；工具隔离改用 `ctx.tools.getAll()`，快捷 AI 的预设检查改读 `agentPresets.presetForSession()`。
-- 完整 152 项测试：150 通过、0 失败、2 项环境检查跳过。设置 `DSH_RUNTIME_MODULES` 指向从本机 0.3.0-rc.1 安装包解包出的 SDK 后，运行时兼容测试 2 项全过（真实 peer 版本、官方 `evaluatePluginCompatibility`、原生插件/Agent/桥接与快捷 AI 路径）。
-- 使用 `npm pack` 得到 `dsh-mail-0.1.45.tgz` 并在隔离宿主中执行 packed smoke：`status: passed`，激活、预设作用域、十组邮件工具、UI RPC、本地合成邮件导入/搜索/读取、草稿、重启持久化和浏览器入口全部为 true；`externalAttempts: 0`、`sentMessages: 0`、模型调用与邮件传输调用均为 0。
-- 在仓库隔离的 DSH 0.3.0-rc.1 Web Host 中实际渲染（`.cache/dsh-home`，插件通过 profile 的 `link:` 符号链接加载，未安装到日常 profile）：DSH Mail 主工作台显示统一收件箱与统计，打开邮件显示正文与引用，写邮件显示编辑器和发送预览入口；页面错误 0、控制台错误 0。已查看 1600px 的主界面、阅读和写信截图。
-- `npm run build`、`npm run check`、`git diff --check` 通过；`package.json` 与 `package-lock.json` 版本均为 0.1.45。本轮 shell 测试使用 Node 25.9.0（仅为本机命令行环境）；DSH 0.3.0 要求 Node 24.22.3+ 或 26.13.1+，GitHub 工作流已固定 Node 24.22.3。未发送邮件、未连接真实邮箱、未调用付费模型、未更新日常 DSH profile。
+- 使用 DSH 自带 Node **24.22.3**（`resources/runtime/bin/node`，Electron 仅作 Node 运行）运行完整 152 项测试：151 通过、0 失败、1 项 Windows 通知身份检查跳过。设置 `DSH_RUNTIME_MODULES` 指向从本机 0.3.0-rc.1 安装包解包出的 SDK 后，运行时兼容测试 2 项全过（真实 peer 版本、官方 `evaluatePluginCompatibility`、原生插件/Agent/桥接与快捷 AI 路径）。
+- 使用 `npm pack` 得到 `dsh-mail-0.1.45.tgz`，在 Node 24.22.3 的隔离宿主中执行 packed smoke：`status: passed`，激活、预设作用域、十组邮件工具、UI RPC、本地合成邮件导入/搜索/读取、草稿、重启持久化和浏览器入口全部为 true；`externalAttempts: 0`、`sentMessages: 0`，模型调用与邮件传输调用均为 0。
+- 在仓库隔离的 DSH 0.3.0-rc.1 Web Host（同一 Node 24.22.3）中实际渲染（`.cache/dsh-home`，插件通过 profile 的 `link:` 符号链接加载，未安装到日常 profile）：DSH Mail 主工作台显示统一收件箱与统计，打开邮件显示正文与引用，写邮件显示编辑器和发送预览入口；页面错误 0、控制台错误 0。已查看 1600px 的主界面、阅读和写信截图。
+- `npm run build`、`npm run check`、`git diff --check` 通过；`package.json` 与 `package-lock.json` 版本均为 0.1.45。DSH 0.3.0 要求 Node 24.22.3+ 或 26.13.1+，GitHub 工作流已固定 Node 24.22.3。未发送邮件、未连接真实邮箱、未调用付费模型、未更新日常 DSH profile。
 
 ## 0.1.44 阅读界面跟随逐行排版（2026-12-09）
 

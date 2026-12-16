@@ -98,4 +98,10 @@ export const lineBlocks = (html) => {
   const value = String(html || ""), quote = value.search(/<blockquote\b[^>]*\bdata-mail-quote\b/i), compose = quote < 0 ? value : value.slice(0, quote);
   return compose.replace(/<p(\s[^>]*)?>/gi, "<div$1>").replace(/<\/p>/gi, "</div>") + (quote < 0 ? "" : value.slice(quote));
 };
+// 阅读显示用：整封邮件（包括引用历史）逐行化。Outlook/Word 生成的邮件自带 `p.MsoNormal{margin:0}` 样式，
+// 阅读界面只渲染正文时会丢掉这段样式，段落便多出默认边距；把这类邮件的 <p> 换成无默认边距的 <div>，
+// 恢复它们原本的紧凑行距。仅用于显示，不改动存储的邮件内容。
+export const lineBlocksAll = (html) => String(html || "").replace(/<p(\s[^>]*)?>/gi, "<div$1>").replace(/<\/p>/gi, "</div>");
+// Outlook/Word 生成的 HTML 带 mso-* 内联样式或 MsoNormal/WordSection 标记。
+export const isWordHtml = (html) => /mso-[a-z-]+\s*:|\bMsoNormal\b|WordSection\d/i.test(String(html || ""));
 export const pendingDrafts = (drafts) => drafts.filter((d) => !["sent", "discarded"].includes(d.status));

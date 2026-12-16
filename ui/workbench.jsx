@@ -24,7 +24,7 @@ import { experienceStyle } from "./experience.mjs";
 import { reconcileState } from "./state.mjs";
 import { mailPaneSizes, assistantPaneSizes, DEFAULT_ASSISTANT_WIDTH } from "./mail-layout.mjs";
 import { downloadableAttachments } from "../src/attachments.mjs";
-import { addressPeople, displayName, personLabel, quotedTextSections, draftTextParts, textHtml, lineBlocks, pendingDrafts, quoteBoundaryInfo, quoteTextEnvelope } from "../src/message-format.mjs";
+import { addressPeople, displayName, personLabel, quotedTextSections, draftTextParts, textHtml, lineBlocks, lineBlocksAll, isWordHtml, pendingDrafts, quoteBoundaryInfo, quoteTextEnvelope } from "../src/message-format.mjs";
 import { decorateHtmlQuotes, splitReplyHtml, QUOTE_FRAME_CSS, quoteSourceLabel } from "./mail-quotes.mjs";
 import { scheduledInstant, sendTimeLabel } from "../src/send-options.mjs";
 import { initialSendFeedback, sendFeedback } from "./send-feedback.mjs";
@@ -456,6 +456,8 @@ function Reader({ id, active, cache, initialSeen, onReadStart, onReadFail }) {
   const imageAttachments = JSON.stringify(message?.attachments?.map(({ id, cid, size, contentType }) => ({ id, cid, size, contentType })) || []);
   // 本机写并发出的邮件（含「已发送」副本）：显示时沿用写信界面的逐行排版，旧版本发出的邮件也保持空一行、行距一致。
   const locallyComposed = !!message?.messageId && state.drafts.some((draft) => draft.status === "sent" && draft.messageId === message.messageId);
+  // Outlook/Word 生成的邮件依赖自带样式把段落边距设为 0；阅读界面的片段渲染拿不到那段样式，这里按同样效果逐行显示（含引用历史）。
+  const wordHtml = isWordHtml(message?.html);
   useEffect(() => { if (!active || message?.id !== id) return; let cancelled = false; setThreadError(""); request({ action: "thread.read", id }).then((r) => { if (!cancelled) setThread(r); }).catch((e) => { if (!cancelled) setThreadError(e.message); }); return () => { cancelled = true; }; }, [id, message?.id, active, state.mailVersion, request, readRetry]);
   useEffect(() => { if (!active) return; let cancelled = false; setLocalError(""); request({ action: "message.read", id, acknowledge: true }).then(async (m) => { if (cancelled) return; if (m.notificationsChanged) run(refresh); setMessage((previous) => JSON.stringify(previous) === JSON.stringify(m) ? previous : m);  }).catch((e) => { if (!cancelled) setLocalError(e.message); }); return () => { cancelled = true; }; }, [id, active, state.mailVersion, request, readRetry]);
   // 打开邮件就立即标记已读（仍遵守自动已读延迟），不再等正文下载完成；列表先乐观显示已读。
@@ -468,7 +470,7 @@ function Reader({ id, active, cache, initialSeen, onReadStart, onReadFail }) {
   }, [id, active, initialSeen, state.settings?.markReadOnOpen, state.settings?.markReadDelay]);
   useEffect(() => { if (!message || !active) return; let cancelled = false; const cacheKey = JSON.stringify([id, message.html, imageAttachments, remote, locallyComposed]); if (cache.has(cacheKey)) { setHtml(cache.get(cacheKey)); return; } (async () => {
     const sanitized = DOMPurify.sanitize(message.html || "", { FORBID_TAGS: ["script", "form", "input", "button", "iframe", "object", "embed", "video", "audio", "svg", "math"], FORBID_ATTR: ["srcset", "background", "ping", "data-mail-recipient"] });
-    const doc = new DOMParser().parseFromString(locallyComposed ? lineBlocks(sanitized) : sanitized, "text/html");
+    const doc = new DOMParser().parseFromString(wordHtml ? lineBlocksAll(sanitized) : locallyComposed ? lineBlocks(sanitized) : sanitized, "text/html");
     decorateHtmlQuotes(doc);
     for (const element of doc.querySelectorAll("[style]")) if (/url\s*\(|@import/i.test(element.getAttribute("style"))) element.removeAttribute("style");
     for (const anchor of doc.querySelectorAll("a")) {

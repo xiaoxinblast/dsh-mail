@@ -47322,6 +47322,8 @@ var lineBlocks = (html2) => {
   const value = String(html2 || ""), quote = value.search(/<blockquote\b[^>]*\bdata-mail-quote\b/i), compose = quote < 0 ? value : value.slice(0, quote);
   return compose.replace(/<p(\s[^>]*)?>/gi, "<div$1>").replace(/<\/p>/gi, "</div>") + (quote < 0 ? "" : value.slice(quote));
 };
+var lineBlocksAll = (html2) => String(html2 || "").replace(/<p(\s[^>]*)?>/gi, "<div$1>").replace(/<\/p>/gi, "</div>");
+var isWordHtml = (html2) => /mso-[a-z-]+\s*:|\bMsoNormal\b|WordSection\d/i.test(String(html2 || ""));
 var pendingDrafts = (drafts) => drafts.filter((d2) => !["sent", "discarded"].includes(d2.status));
 
 // ui/mail-quotes.mjs
@@ -48591,6 +48593,7 @@ function Reader({ id, active, cache, initialSeen, onReadStart, onReadFail }) {
   const remote = remoteOverride ?? state.settings?.loadRemoteImages ?? DEFAULT_SETTINGS.loadRemoteImages;
   const imageAttachments = JSON.stringify(message?.attachments?.map(({ id: id2, cid, size, contentType }) => ({ id: id2, cid, size, contentType })) || []);
   const locallyComposed = !!message?.messageId && state.drafts.some((draft) => draft.status === "sent" && draft.messageId === message.messageId);
+  const wordHtml = isWordHtml(message?.html);
   (0, import_react3.useEffect)(() => {
     if (!active || message?.id !== id) return;
     let cancelled = false;
@@ -48646,7 +48649,7 @@ function Reader({ id, active, cache, initialSeen, onReadStart, onReadFail }) {
     }
     (async () => {
       const sanitized = purify_default.sanitize(message.html || "", { FORBID_TAGS: ["script", "form", "input", "button", "iframe", "object", "embed", "video", "audio", "svg", "math"], FORBID_ATTR: ["srcset", "background", "ping", "data-mail-recipient"] });
-      const doc3 = new DOMParser().parseFromString(locallyComposed ? lineBlocks(sanitized) : sanitized, "text/html");
+      const doc3 = new DOMParser().parseFromString(wordHtml ? lineBlocksAll(sanitized) : locallyComposed ? lineBlocks(sanitized) : sanitized, "text/html");
       decorateHtmlQuotes(doc3);
       for (const element of doc3.querySelectorAll("[style]")) if (/url\s*\(|@import/i.test(element.getAttribute("style"))) element.removeAttribute("style");
       for (const anchor of doc3.querySelectorAll("a")) {

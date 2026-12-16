@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { displayName, personLabel, addressPeople, splitQuotedText, quotedTextSections, isQuoteBoundary, quoteBoundaryInfo, quoteTextEnvelope, pendingDrafts, textHtml, keepBlankLines, lineBlocks } from "../src/message-format.mjs";
+import { displayName, personLabel, addressPeople, splitQuotedText, quotedTextSections, isQuoteBoundary, quoteBoundaryInfo, quoteTextEnvelope, pendingDrafts, textHtml, keepBlankLines, lineBlocks, lineBlocksAll, isWordHtml } from "../src/message-format.mjs";
 import { scheduledInstant } from "../src/send-options.mjs";
 import { validateAddresses } from "../src/util.mjs";
 import { MailService } from "../src/service.mjs";
@@ -88,6 +88,14 @@ test("blank lines become real line boxes in text-derived HTML and rich drafts, w
   assert.equal(lineBlocks('<p>甲</p><p><br></p><p>乙</p>'), '<div>甲</div><div><br></div><div>乙</div>');
   assert.equal(lineBlocks('<p style="color:red">甲</p><ul><li><p>乙</p></li></ul>'), '<div style="color:red">甲</div><ul><li><div>乙</div></li></ul>');
   assert.equal(lineBlocks(keepBlankLines(quoted)), '<div>新回复</div><div><br></div><blockquote data-mail-quote="true"><p>原文</p><p></p></blockquote>');
+  // 阅读 Outlook/Word 邮件：整封逐行化（含引用历史），恢复它自带样式里的 0 段落边距。
+  assert.equal(lineBlocksAll('<p class="MsoNormal">甲</p><p class="MsoNormal"><span>&nbsp;</span></p><p class="MsoNormal">乙</p>'), '<div class="MsoNormal">甲</div><div class="MsoNormal"><span>&nbsp;</span></div><div class="MsoNormal">乙</div>');
+  assert.equal(lineBlocksAll('<p>甲</p><blockquote data-mail-quote="true"><p>引用</p></blockquote>'), '<div>甲</div><blockquote data-mail-quote="true"><div>引用</div></blockquote>');
+  assert.equal(isWordHtml('<p class="MsoNormal">x</p>'), true);
+  assert.equal(isWordHtml('<p style="mso-margin-top-alt:auto">x</p>'), true);
+  assert.equal(isWordHtml('<div class="WordSection1">x</div>'), true);
+  assert.equal(isWordHtml('<p style="margin:0">x</p>'), false);
+  assert.equal(isWordHtml('<div>普通邮件</div>'), false);
 });
 test("composed blank lines survive draft save, send preview and outgoing MIME", async (t) => {
   const { service } = await fixture(t);

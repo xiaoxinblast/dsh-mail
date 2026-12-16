@@ -1,5 +1,14 @@
 # 验收记录
 
+## 0.1.46 阅读 Outlook/Word 邮件行距修正（2026-12-16）
+
+- 复现：只读定位本机邮件库中用户截图里的 12 月 16 日 Outlook 来信（仅取 HTML 结构，不记录、不提交正文）与其已发送回复，克隆到隔离数据库真实渲染。来信是 Word/Outlook 生成（`WordSection1`、`MsoNormal`、自带样式里的 `p.MsoNormal { margin:0mm; }`）；阅读界面只渲染正文片段会丢掉这段样式，浏览器默认给 `<p>` 上下各加 1em 边距，正文与引用卡片里的段落、空行因此被撑大（每行 23.1px 的行高配 14px 段落边距，段落间空行变两行）。普通邮件与 163 等发来的邮件不受影响。
+- 修复：阅读时识别带 `mso-*` 内联样式或 `MsoNormal`／`WordSection` 标记的邮件，把整封正文（含引用历史）的 `<p>` 换成没有默认边距的逐行 `<div>`（`lineBlocksAll`），恢复它原本的紧凑行距；只改显示、不改存储的邮件内容。自己发出的回复引用这类 Outlook 邮件时，引用卡片内也同样逐行显示；普通邮件保持原样。
+- 隔离复现核对（真实邮件结构）：修复后来信正文与引用卡片内每行 23.1px、空行只占一行，回复的撰写部分行距不变；引用卡片、往来等结构正常。
+- `scripts/verify-compose-fixes-ui.mjs` 7 组检查全部通过（新增 Outlook 邮件逐行、引用卡片内 Outlook 原文逐行；普通来信保持原样），页面错误为 0；已查看 Outlook 阅读截图与引用卡片截图。回归：`verify-mail-experience-ui.mjs` 12 组、`verify-mail-review-ui.mjs` 7 组、`verify-mail-open-preview-ui.mjs` 3 组、`verify-read-feedback-ui.mjs` 4 组全部通过。
+- 完整 152 项测试通过（150 通过、0 失败、2 项环境检查跳过）；`npm run build`、`npm run check`、`npm pack --dry-run`、`npm audit --omit=dev --audit-level=high` 通过，版本与锁文件均为 0.1.46。
+- 本条验收只读取本机邮件库中该邮件的 HTML 结构用于复现，未记录或提交正文；其余界面验收使用合成邮件与隔离数据库，未发送邮件。
+
 ## 0.1.45 DSH 0.3.0-rc.1 兼容验收（2026-12-13）
 
 - 本机桌面程序 `D:/AI/DSH/DeepSeek Harness.exe` 的 FileVersion 为 `0.3.0-rc.1`。旧插件声明 `engines.dsh: >=0.2.2-rc.2 <0.2.3-0`，会被 0.3.0 的兼容性预检拒绝；同时 0.3.0 源码中已没有 `ctx.tools.view()`，`@deepseek-ai/dsh-tool-executor-native` 已改名为 `@deepseek-ai/dsh-tool-registry-native`，旧的邮箱助手预设会因此在加载前失败。

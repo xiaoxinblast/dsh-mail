@@ -18,11 +18,12 @@ const seed = [
   { id: "mail-unread-2", subject: "未读邮件：报价单复核", seen: false },
   { id: "mail-read-1", subject: "已经读过的历史记录", seen: true },
   { id: "mail-reply", subject: "需要回复的邮件", seen: true, from: [{ name: "客户", address: "client@example.invalid" }], to: [{ name: "团队成员", address: "team@example.invalid" }], cc: [{ name: "抄送同事", address: "cc@example.invalid" }] },
-  { id: "mail-read-2", subject: "已读通知", seen: true }
+  { id: "mail-read-2", subject: "已读通知", seen: true },
+  { id: "mail-word", subject: "对方发来的 Outlook 邮件", seen: true, text: "对方第一行\n\n对方第二行", html: "<html><head><style>p.MsoNormal, div.MsoNormal { margin:0mm; }</style></head><body><div class=\"WordSection1\"><p class=\"MsoNormal\">对方第一行</p><p class=\"MsoNormal\"><span>&nbsp;</span></p><p class=\"MsoNormal\">对方第二行</p></div></body></html>" }
 ];
 for (const [index, message] of seed.entries()) service.store.upsertMessage({ id: message.id, accountId: "demo", folderId: "inbox", uid: index + 1, uidValidity: "1", messageId: `<${message.id}@review.invalid>`, date: new Date(Date.UTC(2026, 11, 3, 3, index)).toISOString(), subject: message.subject, text: `${message.subject}的合成正文。`, html: `<p>${message.subject}的合成正文。</p>`, bodyLoaded: true, from: [{ name: "客户", address: "client@example.invalid" }], to: [{ address: "me@example.invalid" }], cc: [], attachments: [], flags: message.seen ? ["\\Seen"] : [], ...message });
 // 阅读界面验收数据：旧版本发出的邮件（段落 + 空行）及其对应的已发送草稿；收到的邮件保持原样。
-const sentHtml = "<p>第一行</p><p><br></p><p>第二行</p><p><br></p><p>第三行</p><blockquote data-mail-quote=\"true\"><p>—— 2026-12-09T09:00:00.000Z client@example.invalid ——</p><p>引用原文</p></blockquote>";
+const sentHtml = "<p>第一行</p><p><br></p><p>第二行</p><p><br></p><p>第三行</p><blockquote data-mail-quote=\"true\"><p>—— 2026-12-09T09:00:00.000Z client@example.invalid ——</p><p class=\"MsoNormal\">引用原文</p></blockquote>";
 service.store.upsertMessage({ id: "mail-sent-old", accountId: "demo", folderId: "sent", uid: 1, uidValidity: "1", messageId: "<sent-old@review.invalid>", date: new Date(Date.UTC(2026, 11, 3, 4, 0)).toISOString(), subject: "Re: 阅读排版验收", text: "第一行\n\n第二行\n\n第三行", html: sentHtml, bodyLoaded: true, from: [{ name: "验收邮箱", address: "me@example.invalid" }], to: [{ name: "客户", address: "client@example.invalid" }], cc: [], attachments: [], flags: ["\\Seen"] });
 service.store.put("drafts", { id: "mail-sent-old-draft", accountId: "demo", status: "sent", messageId: "<sent-old@review.invalid>", subject: "Re: 阅读排版验收", text: "第一行\n\n第二行\n\n第三行", html: sentHtml, to: [{ name: "客户", address: "client@example.invalid" }] });
 // 合成 AI：只验证界面把生成内容写回草稿，不联网、不调用真实模型。
@@ -78,7 +79,7 @@ try {
   await unreadFilter.click();
   await expect(rows).toHaveCount(seed.length);
   await expect(unreadFilter).toHaveAttribute("aria-pressed", "false");
-  checks.push("列表顶部「只看未读」把当前视图筛到 2 封未读，再点「显示全部」恢复 5 封");
+  checks.push(`列表顶部「只看未读」把当前视图筛到 2 封未读，再点「显示全部」恢复 ${seed.length} 封`);
 
   // 2. 写信按两次回车留空行：编辑器和发送预览的行距、空行高度完全一致。
   await page.getByRole("button", { name: "写邮件" }).click();
@@ -153,13 +154,16 @@ try {
   await page.waitForTimeout(900);
   const sentLayout = await sentFrame.locator("body").evaluate((body) => ({
     blocks: [...body.children].map((el) => { const r = el.getBoundingClientRect(); return { tag: el.tagName, text: (el.textContent || "").trim().slice(0, 6), height: +r.height.toFixed(1), top: +r.top.toFixed(1) }; }),
-    hasQuoteCard: [...body.children].some((el) => el.tagName === "SECTION")
+    hasQuoteCard: [...body.children].some((el) => el.tagName === "SECTION"),
+    quoteAsDiv: [...body.querySelectorAll("div")].some((el) => el.children.length === 0 && (el.textContent || "").trim() === "引用原文"),
+    quoteAsParagraph: [...body.querySelectorAll("p")].some((el) => (el.textContent || "").trim() === "引用原文")
   }));
   const sentLines = sentLayout.blocks.slice(0, 5);
   assert.deepEqual(sentLines.map((block) => block.tag), ["DIV", "DIV", "DIV", "DIV", "DIV"], `已发送邮件正文应逐行显示 ${JSON.stringify(sentLayout.blocks.slice(0, 6))}`);
   assert.deepEqual(sentLines.map((block) => block.text), ["第一行", "", "第二行", "", "第三行"], `已发送邮件中的空行只应占一行 ${JSON.stringify(sentLines)}`);
   assert.ok(sentLines.every((block) => Math.abs(block.height - 23.1) < 1), `已发送邮件行高应与阅读界面一致 ${JSON.stringify(sentLines.map((b) => b.height))}`);
   assert.ok(sentLayout.hasQuoteCard, "已发送邮件的引用原文仍应显示为引用卡片");
+  assert.ok(sentLayout.quoteAsDiv && !sentLayout.quoteAsParagraph, `引用卡片里的 Outlook 段落也应逐行显示 ${JSON.stringify({ quoteAsDiv: sentLayout.quoteAsDiv, quoteAsParagraph: sentLayout.quoteAsParagraph })}`);
   await shot("read-sent-tight");
   await root().locator(".dm-rail button[aria-label='邮件']").click();
   await root().locator(".dm-message-row", { hasText: "已经读过的历史记录" }).locator("button.dm-message").click();
@@ -167,8 +171,23 @@ try {
   await receivedFrame.locator("body").waitFor();
   await page.waitForTimeout(700);
   const receivedParas = await receivedFrame.locator("body").evaluate((body) => [...body.querySelectorAll("p")].map((p) => (p.textContent || "").trim()).filter(Boolean));
-  assert.ok(receivedParas.some((text) => text.includes("已经读过的历史记录")), `收到的邮件不应被改写排版 ${JSON.stringify(receivedParas)}`);
-  checks.push("阅读本机发出的旧邮件也按逐行排版显示（空一行、行距一致），收到的邮件保持发送方原样");
+  assert.ok(receivedParas.some((text) => text.includes("已经读过的历史记录")), `收到的普通邮件不应被改写排版 ${JSON.stringify(receivedParas)}`);
+  // Outlook/Word 生成的邮件自带 margin:0 段落样式；阅读界面丢掉那段样式后应按同样效果逐行显示。
+  await root().locator(".dm-message-row", { hasText: "对方发来的 Outlook 邮件" }).locator("button.dm-message").click();
+  const wordFrame = page.frameLocator("iframe[title='邮件正文']");
+  await wordFrame.locator("body").waitFor();
+  await page.waitForTimeout(800);
+  const wordLayout = await wordFrame.locator("body").evaluate((body) => {
+    const section = body.querySelector(".WordSection1");
+    const leaves = section ? [...section.children].map((el) => { const r = el.getBoundingClientRect(); return { tag: el.tagName, text: (el.textContent || "").replace(/\u00a0/g, " ").trim(), height: +r.height.toFixed(1), top: +r.top.toFixed(1) }; }) : [];
+    return { leaves, paragraphsInside: section ? section.querySelectorAll("p").length : -1 };
+  });
+  assert.deepEqual(wordLayout.leaves.map((block) => block.tag), ["DIV", "DIV", "DIV"], `Outlook 邮件段落应逐行显示 ${JSON.stringify(wordLayout)}`);
+  assert.deepEqual(wordLayout.leaves.map((block) => block.text), ["对方第一行", "", "对方第二行"], `Outlook 邮件的空行只应占一行 ${JSON.stringify(wordLayout.leaves)}`);
+  assert.ok(wordLayout.leaves.every((block) => Math.abs(block.height - 23.1) < 1), `Outlook 邮件行高应统一 ${JSON.stringify(wordLayout.leaves.map((b) => b.height))}`);
+  assert.equal(wordLayout.paragraphsInside, 0, "Outlook 邮件不应残留带段落边距的 <p>");
+  await shot("read-outlook-tight");
+  checks.push("阅读本机旧邮件与 Outlook 邮件按逐行排版显示（空行一行、行距一致，含引用卡片），普通收到的邮件保持原样");
 
   // 5. AI 回复默认回复全部，写信页 AI 工具条可切到仅回复发件人且不丢正文。
   await root().locator(".dm-message-row", { hasText: "需要回复的邮件" }).locator("button.dm-message").click();

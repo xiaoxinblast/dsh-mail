@@ -14,3 +14,9 @@ export function downloadableAttachments(message) {
     return !(type.startsWith("image/") && cid && disposition !== "attachment" && (disposition === "inline" || node || message.html?.includes(`cid:${cid}`)));
   });
 }
+
+// Replies keep inline images (Content-ID resources) in the draft so the MIME composer can embed them.
+// They belong to the quoted body and are not listed or counted as attachments.
+export function draftAttachments(draft) {
+  return (draft?.attachments || []).filter((attachment) => !attachment.cid);
+}

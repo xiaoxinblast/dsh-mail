@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { displayName, personLabel, addressPeople, splitQuotedText, quotedTextSections, isQuoteBoundary, quoteBoundaryInfo, quoteTextEnvelope, pendingDrafts, textHtml, keepBlankLines, lineBlocks, lineBlocksAll, isWordHtml } from "../src/message-format.mjs";
@@ -138,6 +138,26 @@ test("reply preserves HTML and text history in sent MIME; drafting AI receives o
   await service.invoke({ action: "ai.generate", task: "polish", draftId: draft.id, revision: draft.revision }, human);
   const mime = await composeDraft(draft, service.account("me"), () => {}), parsed = await simpleParser(mime.raw);
   assert.match(parsed.text, /New answer/); assert.match(parsed.text, /Older/); assert.match(parsed.html, /Original/);
+});
+test("replies keep only inline CID images from the quoted mail; forwards keep every attachment", async (t) => {
+  const { service } = await fixture(t), directory = service.directory;
+  service.store.put("folders", { id: "inbox", accountId: "me", path: "INBOX" });
+  const logo = Buffer.from("synthetic inline image"), logoPath = join(directory, "logo.png"); await writeFile(logoPath, logo);
+  const pdf = Buffer.from("synthetic pdf"), pdfPath = join(directory, "brief.pdf"); await writeFile(pdfPath, pdf);
+  const inline = { id: "inline-logo", filename: "logo.png", contentType: "image/png", size: logo.length, cid: "logo@example.invalid", disposition: "inline", path: logoPath };
+  const regular = { id: "regular-brief", filename: "brief.pdf", contentType: "application/pdf", size: pdf.length, cid: null, disposition: "attachment", path: pdfPath };
+  const message = service.store.upsertMessage({ accountId: "me", folderId: "inbox", uid: 1, uidValidity: "1", messageId: "<inline@example.invalid>", from: [{ address: "client@example.invalid" }], to: [], cc: [], subject: "inline", text: "See image", html: '<p>See <img src="cid:logo@example.invalid"></p>', attachments: [inline, regular], bodyLoaded: true, date: "2026-11-05T07:00:00Z" });
+  service.store.put("attachments", { ...inline, messageId: message.id }); service.store.put("attachments", { ...regular, messageId: message.id });
+  const draft = await service.replyDraft({ id: message.id });
+  assert.deepEqual(draft.attachments.map((a) => [a.filename, a.cid]), [["logo.png", "logo@example.invalid"]]);
+  const mime = await composeDraft(service.store.get("drafts", draft.id), service.account("me"), (key) => service.store.get("attachments", key));
+  const parsed = await simpleParser(mime.raw, { skipImageLinks: true });
+  const inlinePart = parsed.attachments.find((a) => a.cid === "logo@example.invalid");
+  assert.ok(inlinePart); assert.equal(inlinePart.related, true); assert.equal(inlinePart.contentDisposition, "inline");
+  assert.match(parsed.html, /src="cid:logo@example\.invalid"/);
+  assert.equal(parsed.attachments.some((a) => a.filename === "brief.pdf"), false);
+  const forwarded = await service.replyDraft({ id: message.id, mode: "forward" });
+  assert.deepEqual(forwarded.attachments.map((a) => a.filename).sort(), ["brief.pdf", "logo.png"]);
 });
 test("schedule persists, stale confirmations reject and cancellation during MIME preparation prevents SMTP", async (t) => {
   const { service, advance, calls } = await fixture(t);

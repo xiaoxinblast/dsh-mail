@@ -49,3 +49,15 @@ test("legacy BODYSTRUCTURE records hide phantom parts while explicit image attac
   assert.deepEqual(downloadableAttachments(message).map((a) => a.id), ["photo"]);
   assert.deepEqual(downloadableAttachments({ attachments: [{ id: "text", filename: "notes.txt", contentType: "text/plain", disposition: "attachment" }, { id: "image", filename: "photo.jpg", contentType: "image/jpeg" }] }).map((a) => a.id), ["text", "image"]);
 });
+
+test("draft attachment lists exclude inline Content-ID images but keep ordinary attachments", async () => {
+  const { draftAttachments } = await import("../src/attachments.mjs");
+  const draft = { attachments: [
+    { id: "logo", filename: "logo.png", contentType: "image/png", cid: "logo@example" },
+    { id: "brief", filename: "brief.pdf", contentType: "application/pdf", cid: null },
+    { id: "photo", filename: "photo.jpg", contentType: "image/jpeg" }
+  ] };
+  assert.deepEqual(draftAttachments(draft).map((a) => a.id), ["brief", "photo"]);
+  assert.deepEqual(draftAttachments({}), []);
+  assert.deepEqual(draftAttachments(null), []);
+});

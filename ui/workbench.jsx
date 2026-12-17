@@ -23,7 +23,7 @@ import { listActive } from "./editor-state.mjs";
 import { experienceStyle } from "./experience.mjs";
 import { reconcileState } from "./state.mjs";
 import { mailPaneSizes, assistantPaneSizes, DEFAULT_ASSISTANT_WIDTH } from "./mail-layout.mjs";
-import { downloadableAttachments } from "../src/attachments.mjs";
+import { downloadableAttachments, draftAttachments } from "../src/attachments.mjs";
 import { addressPeople, displayName, personLabel, quotedTextSections, draftTextParts, textHtml, lineBlocks, lineBlocksAll, isWordHtml, pendingDrafts, quoteBoundaryInfo, quoteTextEnvelope } from "../src/message-format.mjs";
 import { decorateHtmlQuotes, splitReplyHtml, QUOTE_FRAME_CSS, quoteSourceLabel } from "./mail-quotes.mjs";
 import { scheduledInstant, sendTimeLabel } from "../src/send-options.mjs";
@@ -574,6 +574,35 @@ function safeQuoteDocument(html) {
   decorateHtmlQuotes(doc);
   return `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'"><style>body{font:14px/1.7 system-ui;color:#485166;background:#f5f6fa;overflow-wrap:anywhere;margin:12px}img{max-width:100%}pre{white-space:pre-wrap}${QUOTE_FRAME_CSS}</style>${doc.body.innerHTML}`;
 }
+const INLINE_IMAGE_TYPE = /^image\/(png|jpeg|gif|webp)$/i;
+// 原文用 cid: 指向随信的内嵌图片，浏览器不能直接显示。预览前换成数据地址；仅用于显示，不改草稿和发出的邮件。
+function inlineImageHtml(html, sources) {
+  if (!html || !/cid:/i.test(html)) return html;
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  for (const image of doc.querySelectorAll("img")) {
+    const src = image.getAttribute("src") || "";
+    if (!src.startsWith("cid:")) continue;
+    const data = sources[src.slice(4)];
+    if (data) image.setAttribute("src", data); else image.removeAttribute("src");
+  }
+  return doc.body.innerHTML;
+}
+function useInlineImageSources(attachments, request) {
+  const key = JSON.stringify((attachments || []).filter((a) => a.cid && INLINE_IMAGE_TYPE.test(a.contentType || "") && (a.size || 0) < 8 * 1024 * 1024).map(({ id, cid, contentType, size }) => [id, cid, contentType, size]));
+  const [loaded, setLoaded] = useState({ key: "", sources: {} });
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const found = {};
+      await Promise.all(JSON.parse(key).map(async ([id, cid]) => {
+        try { const data = await request({ action: "attachments.read", id }); if (INLINE_IMAGE_TYPE.test(data.contentType || "") && data.base64) found[cid] = `data:${data.contentType};base64,${data.base64}`; } catch {}
+      }));
+      if (!cancelled) setLoaded({ key, sources: found });
+    })();
+    return () => { cancelled = true; };
+  }, [key, request]);
+  return loaded.key === key ? loaded.sources : {};
+}
 function LinkedText({ text }) { return text.split(/(https?:\/\/[^\s<>]+)/gi).map((part, i) => /^https?:\/\//i.test(part) && URL.canParse(part) ? <a key={i} href={part} target="_blank" rel="noopener noreferrer">{part}</a> : part); }
 function PlainMail({ text }) {
   let number = 0, opened = 0;
@@ -626,6 +655,7 @@ function Composer({ initial, active }) {
     if (initial.sourceMessageId) current.current = { ...current.current, quotedText: quoted.current };
   }
   const editable = ["draft", "failed", "needs-confirmation"].includes(initial.status);
+  const inlineImages = useInlineImageSources(draft.attachments, request), listedAttachments = draftAttachments(draft);
   const change = (fields) => { if (fields.text !== undefined && quoted.current) fields = { ...fields, text: fields.text + "\n\n" + quoted.current }; if (fields.html) fields = { ...fields, html: fields.html + originalDoc.current.quote }; const next = { ...current.current, ...fields }; current.current = next; generation.current++; setDraft(next); setDirty(true); setDraftTouched(true); setSaving("待保存"); };
   const updateSchedule = (value, zone) => { setSendAt(value); setSendZone(zone); try { const scheduledAt = value ? scheduledInstant(value, zone) : null; setScheduleError(""); change({ scheduledAt, sendTimeZone: zone }); } catch (e) { setScheduleError(e.message); change({ scheduledAt: null, sendTimeZone: zone }); } };
   useEffect(() => {
@@ -667,13 +697,13 @@ function Composer({ initial, active }) {
       <Menu label="模板与签名" icon="template" className="dm-format-insert"><select aria-label="插入模板" onChange={(e) => { const t = state.templates.find((t) => t.id === e.target.value); if (t) { const html = t.html || textHtml(t.text); editor.current?.commands.setContent(editorContent(html), { emitUpdate: false }); change({ subject: t.subject || draft.subject, text: t.text || (editor.current ? editorText(editor.current.state.doc) : ""), html: rich ? html : "" }); } }}><option value="">插入模板</option>{state.templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select><select aria-label="插入签名" onChange={(e) => { const s = state.signatures.find((s) => s.id === e.target.value); if (s) { if (rich) editor.current?.commands.insertContent(editorContent(s.html || textHtml(s.text))); else change({ text: `${editableText()}\n${s.text || ""}`, html: "" }); } }}><option value="">签名</option>{state.signatures.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Menu>
     </div>}
     <div className="dm-compose-body">{editable ? <><div className="dm-editor" ref={element} hidden={!rich} /><textarea className="dm-plain-editor" aria-label="邮件纯文本正文" hidden={rich} value={editableText()} onChange={(e) => change({ text: e.target.value, html: "" })} /></> : <pre className="dm-sent-body">{draft.text}</pre>}</div>
-    {quoted.current && <details className="dm-quoted"><summary>引用往来 · 随此邮件发送（原文保留）</summary>{originalDoc.current.quote && rich ? <iframe title="回复引用原文" sandbox="" srcDoc={safeQuoteDocument(originalDoc.current.quote)} /> : <pre>{quoted.current}</pre>}</details>}
+    {quoted.current && <details className="dm-quoted"><summary>引用往来 · 随此邮件发送（原文保留）</summary>{originalDoc.current.quote && rich ? <iframe title="回复引用原文" sandbox="" srcDoc={safeQuoteDocument(inlineImageHtml(originalDoc.current.quote, inlineImages))} /> : <pre>{quoted.current}</pre>}</details>}
     {draft.status === "queued" && <div className="dm-notice" role="status">已排队：{sendTimeLabel(draft.sendAt, draft.sendTimeZone)}。投递开始前可取消；开始后不能撤回。</div>}
     {draft.error && <div className="dm-alert">{typeof draft.error === "string" ? draft.error : draft.error.message}</div>}
     {draft.status === "sent" && <div className="dm-notice">{draft.receipt ? `收到回执：${draft.receipt.disposition}` : "阅读状态未知：尚未收到回执"}{draft.sentCopyError && <p>{draft.sentCopyError.message}</p>}</div>}
     </div>
     <footer className="dm-compose-footer">
-      {!!draft.attachments?.length && <div className="dm-compose-attachments">{draft.attachments.map((a) => <span key={a.id} className="dm-chip"><Icon name="attachment" size={13} />{a.filename}{editable && <button aria-label={`移除 ${a.filename}`} onClick={() => change({ attachments: draft.attachments.filter((x) => x.id !== a.id) })}>×</button>}</span>)}</div>}
+      {!!listedAttachments.length && <div className="dm-compose-attachments">{listedAttachments.map((a) => <span key={a.id} className="dm-chip"><Icon name="attachment" size={13} />{a.filename}{editable && <button aria-label={`移除 ${a.filename}`} onClick={() => change({ attachments: draft.attachments.filter((x) => x.id !== a.id) })}>×</button>}</span>)}</div>}
       {editable && <div className="dm-compose-dock"><div className="dm-compose-tools">
         <label className="dm-file-button" title="添加附件"><Icon name="attachment" size={17} /><span>附件</span><input aria-label="添加附件" type="file" multiple onChange={(e) => { attach([...e.target.files]); e.target.value = ""; }} /></label>
         <label className="dm-file-button" title="插入图片"><Icon name="image" size={17} /><span>图片</span><input aria-label="插入图片" type="file" accept="image/png,image/jpeg,image/gif,image/webp" onChange={(e) => { attach([...e.target.files], true); e.target.value = ""; }} /></label>
@@ -691,13 +721,13 @@ function Composer({ initial, active }) {
 
 function Preview({ value }) {
   const { act, run, setModal, setCompose, state } = useMail();
-  const p = state.previews.find((p) => p.id === value.id) || value, detail = p.details, attachments = detail.attachments || [];
+  const p = state.previews.find((p) => p.id === value.id) || value, detail = p.details, attachments = draftAttachments(detail);
   if (p.kind !== "send") return <div className="dm-form"><p className="dm-muted">请核对以下具体内容。确认仅对当前预览有效。</p><h3>{p.kind === "purge" ? "永久删除邮件" : p.kind === "folder-delete" ? "永久删除文件夹" : "对历史邮件应用规则"}</h3><p>{detail.folder || ""} · {detail.count} 封邮件</p>{detail.samples?.map((m) => <p key={m.id}>{m.subject}</p>)}{detail.rule && <p>规则：{detail.rule.name}</p>}<p className="dm-warning">{detail.warning || "操作将按以上目标执行，请核对账号与范围。"}</p><footer><Button primary danger={p.kind.includes("delete") || p.kind === "purge"} onClick={() => run(async () => { await act({ action: "preview.confirm", id: p.id }, "已开始执行"); setModal(null); setCompose(null); })}>确认执行</Button><Button onClick={() => run(async () => { await act({ action: "preview.reject", id: p.id }); setModal(null); })}>取消操作</Button></footer></div>;
   return <div className="dm-form dm-send-preview">
     <p className="dm-muted">请核对以下内容。确认仅对当前预览有效。</p>
     <article className="dm-send-card" aria-label="邮件发送预览">
       <header className="dm-send-card-head"><h3>{detail.subject || "（无主题）"}</h3><dl className="dm-send-meta"><div><dt>发件人</dt><dd>{detail.from}</dd></div><div><dt>收件人</dt><dd>{addr(detail.to) || "—"}</dd></div><div><dt>抄送 / 密送</dt><dd>{addr(detail.cc) || "—"} / {addr(detail.bcc) || "—"}</dd></div><div><dt>发送时间</dt><dd>{detail.scheduledAt ? sendTimeLabel(detail.scheduledAt, detail.sendTimeZone) : "确认后 10 秒"}</dd></div></dl></header>
-      <div className="dm-send-body"><PreviewBody html={detail.html} text={detail.text} /></div>
+      <div className="dm-send-body"><PreviewBody html={detail.html} text={detail.text} attachments={detail.attachments} /></div>
       {attachments.length > 0 && <div className="dm-send-files"><span className="dm-send-files-label"><Icon name="attachment" size={14} />附件 · {attachments.length}</span>{attachments.map((a) => <span className="dm-chip" key={a.id || a.filename}>{a.filename}</span>)}</div>}
     </article>
     {detail.calendarEvents?.map((event, i) => <div className="dm-warning" key={i}><div>会议：{event.title}<p>{event.start} — {event.end} · {event.timeZone}</p><p>组织者：{event.organizer} · 与会者：{addr(event.attendees)} · {event.method}</p></div></div>)}
@@ -706,11 +736,12 @@ function Preview({ value }) {
   </div>;
 }
 
-function PreviewBody({ html, text }) {
+function PreviewBody({ html, text, attachments }) {
+  const { request } = useMail(), inlineImages = useInlineImageSources(attachments, request);
   const frame = useRef(null), fit = useCallback(() => { const doc = frame.current?.contentDocument; if (!doc?.body) return; frame.current.style.height = `${Math.min(420, Math.max(160, Math.ceil(doc.body.scrollHeight + 24)))}px`; }, []);
   useEffect(() => { const current = frame.current; if (!current) return; current.addEventListener("load", fit); fit(); const timer = setTimeout(fit, 300); return () => { current.removeEventListener("load", fit); clearTimeout(timer); }; }, [html, fit]);
   if (!html) return <pre className="dm-preview-body">{text || "（无正文）"}</pre>;
-  return <iframe ref={frame} title="邮件正文预览" sandbox="allow-same-origin" srcDoc={`<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'"><style>body{font:14px/1.7 system-ui;color:#17212b;background:#fff;overflow-wrap:anywhere;margin:18px 24px}img{max-width:100%;height:auto}table{max-width:100%}pre{white-space:pre-wrap}</style>${lineBlocks(DOMPurify.sanitize(html, { FORBID_TAGS: ["script", "form", "iframe", "object", "embed", "svg", "math"] }))}`} />;
+  return <iframe ref={frame} title="邮件正文预览" sandbox="allow-same-origin" srcDoc={`<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'"><style>body{font:14px/1.7 system-ui;color:#17212b;background:#fff;overflow-wrap:anywhere;margin:18px 24px}img{max-width:100%;height:auto}table{max-width:100%}pre{white-space:pre-wrap}</style>${lineBlocks(DOMPurify.sanitize(inlineImageHtml(html, inlineImages), { FORBID_TAGS: ["script", "form", "iframe", "object", "embed", "svg", "math"] }))}`} />;
 }
 
 function ReadAllForm({ value }) {

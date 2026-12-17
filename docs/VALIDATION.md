@@ -1,5 +1,13 @@
 # 验收记录
 
+## 0.1.47 回复引用中的内嵌图片不再列为附件（2026-12-17）
+
+- 复现：在隔离数据库中用合成来信（`multipart/related` 的图片带 `Content-ID` 与 `cid:` 引用，另有普通附件）走真实 React 界面。阅读原信正常（图片显示、附件只列出普通附件）；点“回复”后，写信页底部附件区只出现 `inline-logo.png`，发送预览显示“附件 · 1 · inline-logo.png”，而“引用往来”和发送预览里的图片 `naturalWidth` 为 0，控制台各有一条 `img-src data:` 拦截 `cid:` 的安全策略报错。原因是草稿的 `attachments` 同时保存普通附件和带 `cid` 的内嵌资源（供 MIME 组装内嵌发送），写信页与发送预览直接列出了全部 `attachments`，预览 iframe 又不能显示 `cid:` 地址。
+- 修复：新增 `draftAttachments`，界面只列出不带 `cid` 的附件，发送预览的“附件 · N”也按此计数；写信页“引用往来”和发送预览把引用 HTML 中 `cid:` 图片按草稿内嵌资源读成只读数据地址后显示（`inlineImageHtml` / `useInlineImageSources`），只用于显示，不改草稿与发出的邮件。草稿仍保留内嵌资源，`composeDraft` 仍把图片放入 `multipart/related` 并标记 `Content-Disposition: inline`。
+- `scripts/verify-quote-inline-ui.mjs` 7 组检查全部通过：阅读原信；回复写信页（内嵌图不列为附件、引用往来里显示、草稿仍保留内嵌资源）；回复时新增普通附件（写信页与预览只列该附件为“附件 · 1”、预览图正常、发出 MIME 仍内嵌图片并带普通附件）；转发（`报价单.pdf` 照常列出并带出，内嵌图只作正文显示）；新邮件插入图片（正文显示、不列为附件、普通附件仍为 1 个）；深色主题；390px 窄屏无横向溢出。页面错误 0、SMTP 调用 0；已查看 1280px 浅色回复引用与发送预览、转发预览、新邮件预览、深色 2 张、390px 2 张截图，图片位置、附件区与按钮均正常。
+- 回归：`verify-compose-fixes-ui.mjs` 7 组、`verify-mail-experience-ui.mjs` 12 组、`verify-mail-review-ui.mjs`、`verify-mail-open-preview-ui.mjs`、`verify-read-feedback-ui.mjs` 全部通过，页面错误 0。`node --test tests/attachments.test.mjs tests/reading-compose.test.mjs` 27 项通过（新增草稿附件分类、回复仅携带 cid 内嵌资源与转发携带全部附件 2 项）。
+- 完整 154 项测试通过（152 通过、0 失败、2 项环境检查跳过）；`npm run build`、`npm run check`、`git diff --check` 通过；版本与锁文件均为 0.1.47。所有界面验收使用合成邮件与隔离数据库，未发送邮件、未连接真实邮箱。
+
 ## 0.1.46 阅读 Outlook/Word 邮件行距修正（2026-12-16）
 
 - 复现：只读定位本机邮件库中用户截图里的 12 月 16 日 Outlook 来信（仅取 HTML 结构，不记录、不提交正文）与其已发送回复，克隆到隔离数据库真实渲染。来信是 Word/Outlook 生成（`WordSection1`、`MsoNormal`、自带样式里的 `p.MsoNormal { margin:0mm; }`）；阅读界面只渲染正文片段会丢掉这段样式，浏览器默认给 `<p>` 上下各加 1em 边距，正文与引用卡片里的段落、空行因此被撑大（每行 23.1px 的行高配 14px 段落边距，段落间空行变两行）。普通邮件与 163 等发来的邮件不受影响。

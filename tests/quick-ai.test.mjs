@@ -56,3 +56,26 @@ test("legacy generate wraps the native quick Agent and stale draft versions fail
   await assert.rejects(service.invoke({ action: "assistant.quick.start", task: "reply", messageId: "m0", draftId: draft.id, revision: draft.revision }, human), { code: "CONFLICT" });
   assert.equal(executions, 1); assert.equal(service.quickAi.active.size, 0);
 });
+
+test("quick agent waits out resume maintenance before judging a queued prompt", async () => {
+  const { createAiRunner } = await import("../dsh/ai.mjs");
+  let statusListener, idleResolve;
+  const agent = { status: "idle", whenIdle: () => new Promise((resolve) => { idleResolve = resolve; }), cancel() { this.status = "idle"; }, model: { current: () => ({ provider: "fixture", model: "fixture-current" }) } };
+  const run = { id: "quick-maintenance", output: null };
+  const services = {
+    agentPresets: { presetForSession: () => "dsh-mail" },
+    mailWorkbench: { service: { quickAi: { read: () => run }, settings: () => ({ calendarTimeZone: "Asia/Hong_Kong" }) } },
+    // 会话恢复的初始化仍在 maintenance 阶段：prompt 只会排队，agent.status 仍为 idle。
+    sessionController: { async prompt(request) { assert.equal(request.requestId, "quick-maintenance"); assert.match(request.content[0].text, /邮件快捷任务/); } }
+  };
+  const ctx = { get: (key) => services[key], on: (event, listener) => { assert.equal(event, "agent/status"); statusListener = listener; return () => {}; } };
+  const pending = createAiRunner(ctx)({ task: "translateMessage", language: "简体中文", instruction: "", style: "professional", context: { agent, sessionId: "mail-session", quickRunId: "quick-maintenance" }, signal: new AbortController().signal });
+  let settled = false; pending.then(() => { settled = true; }, () => { settled = true; });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(settled, false, "排队等待期间的快捷任务不应提前判失败");
+  agent.status = "running"; statusListener({ agent });
+  run.output = { text: "恢复后的译文" };
+  agent.status = "idle"; statusListener({ agent });
+  idleResolve();
+  assert.equal((await pending).text, "恢复后的译文");
+});

@@ -1,5 +1,13 @@
 # 验收记录
 
+## 0.1.48 修复快捷 AI 首次生成被提前判失败（2026-12-18）
+
+- 复现（只读查看本机会话日志）：邮箱助手 12 轮记录里有 3 次「第一次生成」发生在该会话从磁盘恢复后的第一轮（`session/end-seed` 之后）；这三轮的 `dsh-mail-context` 都没有「本轮是快捷任务 <id>」。模型只能用消息 id 当任务编号调 `mail_results`，得到「快捷任务不存在或不属于当前会话。」，界面随之显示「助手未提交可编辑结果，请在侧栏查看过程后重试。」；紧接着第二次点击就带上正确编号并成功。
+- 根因：DSH 0.3.0 的 `initializeAgent` 把新建或恢复 Agent 放在 `agent.runMaintenance(...)` 中，maintenance 阶段 `agent.status` 仍返回 `idle`。`agents.enter(agent)` 在 `announce("agent/created")` 之前完成，并发调用（如打开助手或写入上下文）的 agent lookup 可以通过 `liveAgent` 提前拿到这个还在维护中的 Agent。此时 `assistant.quick.start` 会通过（status 是 idle）；`controller.prompt` 返回后 runner 立即把“不是 running”当成“这一轮已结束”，`finish()` 判为未提交结果失败，`run.work` 的 finally 清掉 `quickAi.active`。维护结束后排队的 prompt 才真正执行，pre-step 钩子已经查不到这个任务，上下文消息就缺少「本轮是快捷任务 <id>」。
+- 隔离复现：用从本机 DSH 安装包解出的 0.3.0-rc.3 SDK 启动 Web Host（`DSH_HOME=.cache/ai-bug-home`，profile 链接当前仓库），换入合成 LLM 适配器，并在测试专用插件里让 `agent/created` 监听耗时 1.8 秒（模拟真实 profile 里 rewind 等插件的恢复耗时）。修复前点「AI 回复」→「生成」：Host 日志记录 admitted 时 status 为 idle、run 立刻 failed、pre-step 时 activeKeys 为空；模型请求里的 `dsh-mail-context` 没有任务编号；页面提示「助手未提交可编辑结果，请在侧栏查看过程后重试。」。修复后同一脚本首次点击即显示「已写入邮件正文，可直接编辑。」，正文写入「合成快捷任务结果。」，两次模型调用都带本轮任务编号。已查看 1700×1000 的明色界面截图（写信页 AI 回复已写入正文）。
+- 修复：`dsh/ai.mjs` 在 `controller.prompt` 接收 prompt 后先 `await agent.whenIdle()`（DSH 用于等待 maintenance 后排队回合结束的官方接口），再 `queueMicrotask(finish)` 判定结果，不再把排队中的 idle 当成这一轮已经结束。
+- 测试：`tests/quick-ai.test.mjs` 新增「quick agent waits out resume maintenance before judging a queued prompt」；`tests/runtime-compatibility.test.mjs` 的模拟 Agent 增加 `whenIdle`。完整 155 项：154 通过、0 失败、1 跳过（Windows 通知身份环境检查）；`npm run build`、`npm run check`、`git diff --check` 通过；`verify-compose-fixes-ui.mjs`、`verify-mail-experience-ui.mjs`、`verify-mail-review-ui.mjs`、`verify-mail-open-preview-ui.mjs`、`verify-read-feedback-ui.mjs`、`verify-quote-inline-ui.mjs` 全部通过、页面错误 0。未发送邮件、未连接真实邮箱；隔离 Host 只用合成邮箱数据和合成模型。
+
 ## 0.1.47 回复引用中的内嵌图片不再列为附件（2026-12-17）
 
 - 复现：在隔离数据库中用合成来信（`multipart/related` 的图片带 `Content-ID` 与 `cid:` 引用，另有普通附件）走真实 React 界面。阅读原信正常（图片显示、附件只列出普通附件）；点“回复”后，写信页底部附件区只出现 `inline-logo.png`，发送预览显示“附件 · 1 · inline-logo.png”，而“引用往来”和发送预览里的图片 `naturalWidth` 为 0，控制台各有一条 `img-src data:` 拦截 `cid:` 的安全策略报错。原因是草稿的 `attachments` 同时保存普通附件和带 `cid` 的内嵌资源（供 MIME 组装内嵌发送），写信页与发送预览直接列出了全部 `attachments`，预览 iframe 又不能显示 `cid:` 地址。

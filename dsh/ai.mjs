@@ -43,7 +43,11 @@ export function createAiRunner(ctx) {
     try {
       signal.throwIfAborted();
       await controller.prompt({ requestId: run.id, sessionId: context.sessionId, mode: "queue", content: [{ type: "text", text: prompt }], clientTimeZone: service.settings().calendarTimeZone }, signal);
-      admitted = true; queueMicrotask(finish);
+      admitted = true;
+      // 恢复或新建会话时，DSH 的初始化处于 maintenance 阶段，此时 status 仍为 idle，prompt 只会进入队列。
+      // 要等这一轮真正结束再判定结果，否则会把尚未开始的快捷任务提前判失败并清掉任务编号。
+      await agent.whenIdle();
+      queueMicrotask(finish);
       return await completion;
     } finally { dispose(); signal.removeEventListener("abort", abort); }
   };

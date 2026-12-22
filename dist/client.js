@@ -47321,9 +47321,16 @@ var textHtml = (value) => {
   if (!text2) return "<p></p>";
   return text2.split("\n").map((line) => line.trim() ? `<p>${escapeHtml(line)}</p>` : "<p><br></p>").join("");
 };
+var expandTrailingBreaks = (html2) => String(html2 || "").replace(/<p(\s[^>]*)?>([\s\S]*?)<\/p>/gi, (match2, attrs = "", inner) => {
+  const trailing = inner.match(/(?:\s*<br\b[^>]*>)+\s*$/i);
+  if (!trailing) return match2;
+  const content = inner.slice(0, inner.length - trailing[0].length), breaks = trailing[0].match(/<br\b[^>]*>/gi).length;
+  if (!content.replace(/&nbsp;/gi, "").trim()) return match2;
+  return `<p${attrs}>${content}</p>` + "<p><br></p>".repeat(breaks);
+});
 var lineBlocks = (html2) => {
   const value = String(html2 || ""), quote = value.search(/<blockquote\b[^>]*\bdata-mail-quote\b/i), compose = quote < 0 ? value : value.slice(0, quote);
-  return compose.replace(/<p(\s[^>]*)?>/gi, "<div$1>").replace(/<\/p>/gi, "</div>") + (quote < 0 ? "" : value.slice(quote));
+  return expandTrailingBreaks(compose).replace(/<p(\s[^>]*)?>/gi, "<div$1>").replace(/<\/p>/gi, "</div>") + (quote < 0 ? "" : value.slice(quote));
 };
 var lineBlocksAll = (html2) => String(html2 || "").replace(/<p(\s[^>]*)?>/gi, "<div$1>").replace(/<\/p>/gi, "</div>");
 var isWordHtml = (html2) => /mso-[a-z-]+\s*:|\bMsoNormal\b|WordSection\d/i.test(String(html2 || ""));
@@ -47641,7 +47648,7 @@ var date = (v3) => v3 ? dateFormatter.format(new Date(v3)) : "\u2014";
 var addr = (v3) => Array.isArray(v3) ? addressPeople(v3).map((a3) => a3.name ? `"${a3.name.replace(/"/g, '\\"')}" <${a3.address}>` : a3.address).join(", ") : v3 || "";
 var people = (value) => addressPeople(value).filter((p3) => /^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(p3?.address));
 function editorContent(html2) {
-  const doc3 = new DOMParser().parseFromString(purify_default.sanitize(html2 || ""), "text/html");
+  const doc3 = new DOMParser().parseFromString(purify_default.sanitize(expandTrailingBreaks(html2 || "")), "text/html");
   for (const block of doc3.body.querySelectorAll("p, h1, h2, h3, h4, h5, h6, li")) {
     let last = block.lastElementChild;
     while (last?.tagName === "BR") {

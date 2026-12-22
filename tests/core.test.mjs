@@ -120,6 +120,33 @@ test("concrete preview invalidates on draft edit but survives sync status change
   await service.invoke({ action: "drafts.save", draft: { ...next, text: "改变承诺" } }, AGENT);
   await assert.rejects(service.invoke({ action: "preview.confirm", id: p2.id }, HUMAN), { code: "PREVIEW_CHANGED" });
 });
+test("one pending send preview per draft; repeated previews, sending and expiry leave no stale confirmations", async (t) => {
+  const { service, advance } = await fixture(t), d = await draft(service);
+  const first = await service.invoke({ action: "send.preview", id: d.id }, AGENT), second = await service.invoke({ action: "send.preview", id: d.id }, AGENT);
+  assert.equal(service.store.get("previews", first.id).status, "superseded", "再次预览后旧预览不再等待确认");
+  assert.deepEqual(service.state(HUMAN).previews.map((p) => p.id), [second.id]);
+  const uiBefore = await service.invoke({ action: "ui.state", resources: ["previews"] }, HUMAN);
+  assert.deepEqual(uiBefore.changes.previews.map((p) => p.id), [second.id]);
+  await service.invoke({ action: "preview.confirm", id: second.id }, HUMAN);
+  assert.deepEqual(service.state(HUMAN).previews, [], "确认后没有遗留的待确认");
+  advance(10000); await service.tick();
+  assert.equal(service.store.get("drafts", d.id).status, "sent");
+  const uiAfter = await service.invoke({ action: "ui.state", resources: ["previews"], epoch: uiBefore.epoch, versions: uiBefore.versions }, HUMAN);
+  assert.deepEqual(uiAfter.changes.previews, [], "已发送后界面拿到的待确认列表为空");
+
+  const expiringDraft = await draft(service), expiring = await service.invoke({ action: "send.preview", id: expiringDraft.id }, AGENT);
+  advance(30 * 60000 + 1); await service.tick();
+  assert.equal(service.store.get("previews", expiring.id).status, "expired");
+  assert.deepEqual(service.state(HUMAN).previews, [], "过期预览不再等待确认");
+  await assert.rejects(service.invoke({ action: "preview.confirm", id: expiring.id }, HUMAN), { code: "PREVIEW_EXPIRED" });
+
+  const legacyDraft = await draft(service), legacy = await service.invoke({ action: "send.preview", id: legacyDraft.id }, AGENT);
+  service.store.put("drafts", { ...service.store.get("drafts", legacyDraft.id), status: "sent" });
+  assert.deepEqual(service.pendingPreviews().map((p) => p.id), [], "已发送草稿留下的旧预览不再算待确认");
+  await service.tick();
+  assert.equal(service.store.get("previews", legacy.id).status, "expired");
+  assert.deepEqual(service.state(HUMAN).previews, []);
+});
 test("10 second outbox, sent-copy failure never repeats SMTP, cancellation", async (t) => {
   const { service, advance, sent } = await fixture(t), key = await queued(service);
   advance(9999); await service.tick(); assert.equal(sent.length, 0);

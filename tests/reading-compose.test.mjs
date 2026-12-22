@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { displayName, personLabel, addressPeople, splitQuotedText, quotedTextSections, isQuoteBoundary, quoteBoundaryInfo, quoteTextEnvelope, pendingDrafts, textHtml, keepBlankLines, lineBlocks, lineBlocksAll, isWordHtml } from "../src/message-format.mjs";
+import { displayName, personLabel, addressPeople, splitQuotedText, quotedTextSections, isQuoteBoundary, quoteBoundaryInfo, quoteTextEnvelope, pendingDrafts, textHtml, keepBlankLines, lineBlocks, lineBlocksAll, isWordHtml, expandTrailingBreaks } from "../src/message-format.mjs";
 import { scheduledInstant } from "../src/send-options.mjs";
 import { validateAddresses } from "../src/util.mjs";
 import { MailService } from "../src/service.mjs";
@@ -108,6 +108,25 @@ test("composed blank lines survive draft save, send preview and outgoing MIME", 
   assert.doesNotMatch(parsed.html.split(/<blockquote/i)[0], /<p[\s>]/, "撰写部分不应残留会被客户端加边距的 <p>");
   // 空行数量：一行正文 + 一个空行 + 一行正文，不应被撑成两行。
   assert.equal((parsed.html.match(/<br>/g) || []).length, 1);
+});
+test("a trailing hard line break before the quote keeps its blank line in the draft, preview and sent mail", async (t) => {
+  // 编辑器里 Shift+Enter 留下的硬换行：写「第一行」→ Shift+Enter → Enter →「第二行」保存为 <p>第一行<br></p><p>第二行</p>。
+  // 段尾的 <br> 在普通 HTML 里不占一行，必须展开成真正的空段落，预览里才看得到空行。
+  assert.equal(keepBlankLines("<p>第一行<br></p><p>第二行</p>"), "<p>第一行</p><p><br></p><p>第二行</p>");
+  assert.equal(keepBlankLines("<p>第一行<br><br></p><p>第二行</p>"), "<p>第一行</p><p><br></p><p><br></p><p>第二行</p>");
+  assert.equal(keepBlankLines("<p>第一行</p><p><br></p><p>第二行</p>"), "<p>第一行</p><p><br></p><p>第二行</p>", "已经是空段落的空行保持不变");
+  assert.equal(keepBlankLines("<p>第一行<br>中间</p>"), "<p>第一行<br>中间</p>", "段中的硬换行保持原样");
+  assert.equal(expandTrailingBreaks("<p>第一行<br></p>"), "<p>第一行</p><p><br></p>");
+  // 旧版本已保存的草稿仍是 <p>第一行<br></p>，预览/读信时用 lineBlocks 也要能显示空行；引用原文保持原样。
+  assert.equal(lineBlocks("<p>第一行<br></p><p>第二行</p>"), "<div>第一行</div><div><br></div><div>第二行</div>");
+  assert.equal(lineBlocks('<p>第一行<br></p><blockquote data-mail-quote="true"><p>原文<br></p></blockquote>'), '<div>第一行</div><div><br></div><blockquote data-mail-quote="true"><p>原文<br></p></blockquote>');
+  const { service } = await fixture(t);
+  const draft = service.saveDraft({ accountId: "me", to: "client@example.invalid", subject: "引用前空行", html: '<p>第一行<br></p><p>第二行</p><blockquote data-mail-quote="true"><p>原信</p></blockquote>', text: "第一行\n\n第二行\n\n原信" });
+  assert.equal(draft.html, '<p>第一行</p><p><br></p><p>第二行</p><blockquote data-mail-quote="true"><p>原信</p></blockquote>');
+  const preview = service.preview("send", { draftId: draft.id, scheduledAt: null }, human);
+  assert.equal(preview.details.html, draft.html);
+  const mime = await composeDraft(service.store.get("drafts", draft.id), service.account("me"), () => {}), parsed = await simpleParser(mime.raw);
+  assert.match(parsed.html, /<div>第一行<\/div><div><br><\/div><div>第二行<\/div><blockquote data-mail-quote="true">/);
 });
 test("reply scope switch reuses the same draft, keeps written content and quoted history", async (t) => {
   const { service } = await fixture(t);

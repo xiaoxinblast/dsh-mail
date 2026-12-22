@@ -24,7 +24,7 @@ import { experienceStyle } from "./experience.mjs";
 import { reconcileState } from "./state.mjs";
 import { mailPaneSizes, assistantPaneSizes, DEFAULT_ASSISTANT_WIDTH } from "./mail-layout.mjs";
 import { downloadableAttachments, draftAttachments } from "../src/attachments.mjs";
-import { addressPeople, displayName, personLabel, quotedTextSections, draftTextParts, textHtml, lineBlocks, lineBlocksAll, isWordHtml, pendingDrafts, quoteBoundaryInfo, quoteTextEnvelope } from "../src/message-format.mjs";
+import { addressPeople, displayName, personLabel, quotedTextSections, draftTextParts, textHtml, lineBlocks, lineBlocksAll, isWordHtml, expandTrailingBreaks, pendingDrafts, quoteBoundaryInfo, quoteTextEnvelope } from "../src/message-format.mjs";
 import { decorateHtmlQuotes, splitReplyHtml, QUOTE_FRAME_CSS, quoteSourceLabel } from "./mail-quotes.mjs";
 import { scheduledInstant, sendTimeLabel } from "../src/send-options.mjs";
 import { initialSendFeedback, sendFeedback } from "./send-feedback.mjs";
@@ -38,7 +38,7 @@ const people = (value) => addressPeople(value).filter((p) => /^[^\s<>@]+@[^\s<>@
 // ProseMirror 会给以硬换行结尾的段落补一行光标占位，同一份内容在预览和发出的邮件里只占一行；
 // 载入编辑器前去掉块末尾的硬换行，空行就只占一行。
 function editorContent(html) {
-  const doc = new DOMParser().parseFromString(DOMPurify.sanitize(html || ""), "text/html");
+  const doc = new DOMParser().parseFromString(DOMPurify.sanitize(expandTrailingBreaks(html || "")), "text/html");
   for (const block of doc.body.querySelectorAll("p, h1, h2, h3, h4, h5, h6, li")) { let last = block.lastElementChild; while (last?.tagName === "BR") { last.remove(); last = block.lastElementChild; } }
   return doc.body.innerHTML;
 }

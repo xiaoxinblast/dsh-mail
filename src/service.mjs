@@ -275,7 +275,7 @@ export class MailService {
   state() {
     reconcileMailReminders(this);
     const resource = (kind) => publicValue(this.store.list(kind).filter((x) => !x.deleted));
-    return { version: packageInfo.version, mailVersion: this.store.mailVersion(), accounts: resource("accounts").map((a) => ({ ...a, credentialConfigured: !!this.store.get("credentials", a.id) })), folders: resource("folders"), drafts: resource("drafts").filter((d) => d.status !== "discarded"), rules: resource("rules"), events: resource("events"), previews: resource("previews").filter((p) => p.status === "pending"), jobs: resource("jobs").slice(0, 50), notifications: resource("notifications").filter((n) => !n.dismissed).slice(0, 30), logs: this.store.logs(100), settings: this.settings(), ...Object.fromEntries([...SAFE_RESOURCES].map((kind) => [kind, resource(kind)])) };
+    return { version: packageInfo.version, mailVersion: this.store.mailVersion(), accounts: resource("accounts").map((a) => ({ ...a, credentialConfigured: !!this.store.get("credentials", a.id) })), folders: resource("folders"), drafts: resource("drafts").filter((d) => d.status !== "discarded"), rules: resource("rules"), events: resource("events"), previews: publicValue(this.pendingPreviews()), jobs: resource("jobs").slice(0, 50), notifications: resource("notifications").filter((n) => !n.dismissed).slice(0, 30), logs: this.store.logs(100), settings: this.settings(), ...Object.fromEntries([...SAFE_RESOURCES].map((kind) => [kind, resource(kind)])) };
   }
   settings() { return { ...DEFAULT_SETTINGS, ...this.store.get("settings", "general") }; }
   saveSettings(input) {
@@ -425,12 +425,24 @@ export class MailService {
     if (kind === "rule-history") return digest({ rule: this.store.get("rules", payload.ruleId), ids: payload.ids.map((key) => { const m = this.message(key); return [m.id, m.revision]; }) });
     return digest(payload.ids.map((key) => { const m = this.message(key); return [m.id, m.revision, m.folderId, m.uidValidity]; }));
   }
+  // 只有仍在有效期内、并且对应草稿还能发送的预览才需要用户核对；已发送、已过期或已作废的预览都不应再出现在「待确认」里。
+  pendingPreviews(items = this.store.list("previews")) {
+    return items.filter((p) => p.status === "pending" && Date.parse(p.expiresAt) > this.clock() && (p.kind !== "send" || ["draft", "failed", "needs-confirmation"].includes(p.payload?.draftId ? this.store.get("drafts", p.payload.draftId)?.status : undefined)));
+  }
+  // 同一草稿只保留最新一条发送预览：重复点「预览并发送」或确认、发送后，之前遗留的待确认预览一并作废，避免发出后还反复弹出同一封邮件的发送预览。
+  supersedeSendPreviews(draftId, keepId) {
+    for (const p of this.store.list("previews")) if (p.kind === "send" && p.status === "pending" && p.id !== keepId && p.payload?.draftId === draftId) this.store.put("previews", { ...p, status: "superseded" });
+  }
+  expirePreviews() {
+    for (const p of this.store.list("previews")) if (p.status === "pending" && !this.pendingPreviews([p]).length) this.store.put("previews", { ...p, status: "expired" });
+  }
   preview(kind, payload, context) {
     let details;
     if (kind === "send") {
       const d = this.store.get("drafts", payload.draftId); requireValue(d && ["draft", "failed", "needs-confirmation"].includes(d.status), "DRAFT_NOT_SENDABLE", "此草稿当前不能发送。");
       validateAddresses(d.to, true); validateAddresses(d.cc); validateAddresses(d.bcc);
       if (payload.scheduledAt) requireValue(typeof payload.scheduledAt === "string" && /(?:Z|[+-]\d\d:\d\d)$/.test(payload.scheduledAt) && Date.parse(payload.scheduledAt) >= this.clock() + 10000, "INVALID_SEND_TIME", "定时发送时间必须至少在 10 秒后，并包含时区。");
+      this.supersedeSendPreviews(d.id);
       details = { ...draftView(d), from: this.account(d.accountId).email, calendarEvents: d.ical ? importEvents(d.ical).map(({ title, start, end, timeZone, organizer, attendees, method }) => ({ title, start, end, timeZone, organizer, attendees, method })) : [], scheduledAt: payload.scheduledAt, warning: "确认后进入本机发件箱；立即发送保留 10 秒取消时间。定时发送需保持 DSH Host 运行并联网，退出或休眠错过时间后须重新确认。SMTP 结果未知不会自动重发。" };
     } else if (kind === "folder-delete") details = { folder: this.folder(payload.folderId).path, count: this.store.folderMessages(payload.folderId).length, warning: "删除服务器文件夹及其中邮件，无法撤销。" };
     else details = { count: payload.ids.length, samples: payload.ids.slice(0, 20).map((key) => { const m = this.message(key); return { id: key, subject: m.subject, accountId: m.accountId }; }), rule: kind === "rule-history" ? this.store.get("rules", payload.ruleId) : undefined };
@@ -443,7 +455,7 @@ export class MailService {
     if (p.kind === "send" && p.payload.scheduledAt) requireValue(Date.parse(p.payload.scheduledAt) >= this.clock() + 10000, "INVALID_SEND_TIME", "计划时间已临近或错过，请重新选择时间并预览。");
     this.store.put("previews", { ...p, status: "confirmed", confirmedAt: now() });
     this.store.log("user-confirmed", { previewId: p.id, kind: p.kind, fingerprint: p.fingerprint });
-    if (p.kind === "send") { const d = this.store.get("drafts", p.payload.draftId); return draftView(this.store.put("drafts", { ...d, status: "queued", sendAt: p.payload.scheduledAt || new Date(this.clock() + 10000).toISOString(), approvedRevision: d.revision, approvedAccount: digest(sendIdentity(this.account(d.accountId))), approvalId: p.id })); }
+    if (p.kind === "send") { this.supersedeSendPreviews(p.payload.draftId, p.id); const d = this.store.get("drafts", p.payload.draftId); return draftView(this.store.put("drafts", { ...d, status: "queued", sendAt: p.payload.scheduledAt || new Date(this.clock() + 10000).toISOString(), approvedRevision: d.revision, approvedAccount: digest(sendIdentity(this.account(d.accountId))), approvalId: p.id })); }
     if (p.kind === "folder-delete") return this.createJob("folder-delete", [p.payload.folderId], {});
     return this.createJob(p.kind === "purge" ? "messages" : "rule-history", p.payload.ids, p.kind === "purge" ? { operation: "purge", approvalId: p.id } : { rule: this.store.get("rules", p.payload.ruleId), approvalId: p.id });
   }
@@ -619,6 +631,7 @@ export class MailService {
   }
   async tick() {
     if (this.stopped) return;
+    this.expirePreviews();
     for (const account of this.store.list("accounts")) if (!account.local && account.enabled && !account.authFailed && (account.nextSyncAt || 0) <= this.clock()) this.scheduleSync(account);
     if (!this.sending) { this.sending = true; try { for (const draft of this.store.list("drafts")) if (!this.stopped && draft.status === "queued" && Date.parse(draft.sendAt) <= this.clock()) await this.deliver(draft); } finally { this.sending = false; } }
     if (this.stopped) return;
@@ -641,6 +654,7 @@ export class MailService {
       const accepted = (result.accepted || []).map((x) => typeof x === "string" ? x : x.address);
       requireValue(accepted.length > 0, "ALL_RECIPIENTS_REJECTED", "服务器拒绝所有收件人。");
       const sent = this.store.put("drafts", { ...sending, status: "sent", sentAt: now(), accepted, rejected: publicValue(result.rejected || []), sentCopyStatus: "pending" });
+      this.supersedeSendPreviews(sent.id);
       this.collectOutgoingContacts(sent);
       this.store.log("sent", { draftId: sent.id, messageId: sent.messageId, accepted, rejected: sent.rejected });
       await this.saveSentCopy(sent, account, compiled.raw);

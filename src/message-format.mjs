@@ -87,16 +87,25 @@ export const textHtml = (value) => {
   if (!text) return "<p></p>";
   return text.split("\n").map((line) => line.trim() ? `<p>${escapeHtml(line)}</p>` : "<p><br></p>").join("");
 };
+// 编辑器靠段尾补的光标占位把硬换行（Shift+Enter）显示成空行；HTML 没有这个占位，段尾 <br> 不占一行。
+// 保存、预览和发信前把正文后面的段尾硬换行展开成同数量的空段落，空行才不会丢。引用原文保持原样。
+export const expandTrailingBreaks = (html) => String(html || "").replace(/<p(\s[^>]*)?>([\s\S]*?)<\/p>/gi, (match, attrs = "", inner) => {
+  const trailing = inner.match(/(?:\s*<br\b[^>]*>)+\s*$/i);
+  if (!trailing) return match;
+  const content = inner.slice(0, inner.length - trailing[0].length), breaks = trailing[0].match(/<br\b[^>]*>/gi).length;
+  if (!content.replace(/&nbsp;/gi, "").trim()) return match; // <p><br></p> 这类空段落保持原样
+  return `<p${attrs}>${content}</p>` + "<p><br></p>".repeat(breaks);
+});
 // 富文本草稿用空的 <p></p> 表示空行；补一个 <br> 保住空行。引用原文（data-mail-quote）保持原样。
 export const keepBlankLines = (html) => {
   const value = String(html || ""), quote = value.search(/<blockquote\b[^>]*\bdata-mail-quote\b/i), compose = quote < 0 ? value : value.slice(0, quote);
-  return compose.replace(/<p(\s[^>]*)?>\s*<\/p>/gi, "<p$1><br></p>") + (quote < 0 ? "" : value.slice(quote));
+  return expandTrailingBreaks(compose.replace(/<p(\s[^>]*)?>\s*<\/p>/gi, "<p$1><br></p>")) + (quote < 0 ? "" : value.slice(quote));
 };
 // 邮件客户端会给 <p> 加段落边距，空行会被撑成两行；本次撰写部分改用没有默认边距的 <div> 逐行承载，
 // 这样写信界面、发送预览和对方收到的行距一致，空一行就是一行。引用原文保持原样。
 export const lineBlocks = (html) => {
   const value = String(html || ""), quote = value.search(/<blockquote\b[^>]*\bdata-mail-quote\b/i), compose = quote < 0 ? value : value.slice(0, quote);
-  return compose.replace(/<p(\s[^>]*)?>/gi, "<div$1>").replace(/<\/p>/gi, "</div>") + (quote < 0 ? "" : value.slice(quote));
+  return expandTrailingBreaks(compose).replace(/<p(\s[^>]*)?>/gi, "<div$1>").replace(/<\/p>/gi, "</div>") + (quote < 0 ? "" : value.slice(quote));
 };
 // 阅读显示用：整封邮件（包括引用历史）逐行化。Outlook/Word 生成的邮件自带 `p.MsoNormal{margin:0}` 样式，
 // 阅读界面只渲染正文时会丢掉这段样式，段落便多出默认边距；把这类邮件的 <p> 换成无默认边距的 <div>，

@@ -20,7 +20,7 @@ export function uiState(service, args, context, publicValue) {
       let items = store.list(key).filter((item) => !item.deleted);
       if (key === "accounts") items = items.map((a) => ({ ...a, credentialConfigured: !!store.get("credentials", a.id) }));
       if (key === "notifications") items = items.filter((n) => !n.dismissed).slice(0, 30).map((n) => { const { messageIds, ...data } = n.data || {}; return { ...n, data: { ...data, ...(Array.isArray(messageIds) ? { messageId: messageIds[0], count: messageIds.length } : {}) } }; });
-      if (key === "previews") items = items.filter((p) => p.status === "pending");
+      if (key === "previews") items = service.pendingPreviews(items);
       if (key === "jobs") items = items.slice(0, 50);
       changes[key] = items;
     }

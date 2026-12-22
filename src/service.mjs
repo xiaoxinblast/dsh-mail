@@ -31,7 +31,7 @@ function sendIdentity(account) { const { id, email, name, username, smtpHost, sm
 export class MailService {
   constructor({ directory, vault = new WindowsVault(), transport, clock = () => Date.now(), notify = () => {}, dismissNotify = () => {}, ai = null }) {
     this.store = new Store(directory); this.directory = directory; this.vault = vault; this.clock = clock; this.notify = notify; this.dismissNotify = dismissNotify; this.nativeNotifications = new Map();
-    this.abort = new AbortController(); this.syncing = new Map(); this.work = new Map(); this.sending = false; this.stopped = false;
+    this.abort = new AbortController(); this.syncing = new Map(); this.syncAgain = new Set(); this.work = new Map(); this.sending = false; this.stopped = false;
     this.workbenchViews = new Map(); this.viewEpoch = id(); this.viewSequence = 0;
     this.notificationWork = new Set();
     this.ai = ai; this.aiWork = new Set(); this.quickAi = new QuickAi(this);
@@ -310,12 +310,17 @@ export class MailService {
   }
   scheduleSync(account, force = false) {
     if (account.syncPaused && !force) return;
-    if (this.stopped || this.syncing.has(account.id) || account.local || !account.enabled || (!force && account.authFailed)) return;
+    if (this.stopped || account.local || !account.enabled || (!force && account.authFailed)) return;
+    if (this.syncing.has(account.id)) { if (force) this.syncAgain.add(account.id); return; }
     const promise = this.syncAccount(account).catch((error) => {
       const info = errorInfo(error), a = this.account(account.id), attempt = (a.failures || 0) + 1;
       this.store.put("accounts", { ...a, status: "error", error: info, failures: attempt, authFailed: info.code === "AUTHENTICATION_FAILED", nextSyncAt: this.clock() + Math.min(1800000, 10000 * 2 ** Math.min(attempt, 7)) * (0.8 + Math.random() * 0.4) });
       this.store.log("sync-error", { accountId: account.id, ...info });
-    }).finally(() => this.syncing.delete(account.id));
+    }).finally(() => {
+      this.syncing.delete(account.id);
+      // 正在同步时收到的强制同步（如发送成功后）不能丢：等这次同步结束再补一次。
+      if (this.syncAgain.delete(account.id) && !this.stopped) { const latest = this.store.get("accounts", account.id); if (latest?.enabled && !latest.deleted) this.scheduleSync(latest, true); }
+    });
     this.syncing.set(account.id, promise);
   }
   async syncAccount(account) {
@@ -658,6 +663,8 @@ export class MailService {
       this.collectOutgoingContacts(sent);
       this.store.log("sent", { draftId: sent.id, messageId: sent.messageId, accepted, rejected: sent.rejected });
       await this.saveSentCopy(sent, account, compiled.raw);
+      // 发送成功后马上同步一次，让「已发送」里的新邮件不用等定时同步或手动点同步就出现。
+      if (typeof this.transport.folders === "function" && typeof this.transport.scan === "function") this.scheduleSync(this.account(draft.accountId), true);
     } catch (error) {
       // SMTP acceptance may have happened before a disconnect. Never retry an ambiguous send.
       const current = this.store.get("drafts", draft.id); if (current.status === "sent") return;

@@ -154,6 +154,29 @@ test("10 second outbox, sent-copy failure never repeats SMTP, cancellation", asy
   await service.tick(); assert.equal(sent.length, 1);
   const cancelled = await queued(service); await service.invoke({ action: "drafts.cancel", id: cancelled }, AGENT); advance(11000); await service.tick(); assert.equal(sent.length, 1);
 });
+test("a successful send triggers a sync for that account so the sent copy appears without a manual sync", async (t) => {
+  let folderCalls = 0, scanCalls = 0;
+  const { service, advance } = await fixture(t, {
+    folders: async () => { folderCalls++; return [{ path: "INBOX", role: "\\Inbox", selectable: true }, { path: "Sent", role: "\\Sent", selectable: true }]; },
+    scan: async () => { scanCalls++; return { uids: [], uidValidity: "1" }; }
+  });
+  const d = await draft(service), p = await service.invoke({ action: "send.preview", id: d.id }, AGENT);
+  await service.invoke({ action: "preview.confirm", id: p.id }, HUMAN);
+  advance(10000); await service.tick();
+  assert.equal(service.store.get("drafts", d.id).status, "sent");
+  while (service.syncing.size) await Promise.all([...service.syncing.values()]);
+  assert.ok(folderCalls >= 1 && scanCalls >= 1, "发送成功后应自动同步一次邮箱");
+});
+test("a forced sync requested while a sync is running runs once more after it finishes", async (t) => {
+  const { service } = await fixture(t);
+  let calls = 0, release;
+  service.syncAccount = async () => { calls++; if (calls === 1) await new Promise((resolve) => { release = resolve; }); };
+  service.scheduleSync(service.account("me"), true);
+  service.scheduleSync(service.account("me"), true);
+  assert.equal(calls, 1, "同步进行中不并发启动第二次");
+  release(); while (service.syncing.size) await Promise.all([...service.syncing.values()]);
+  assert.equal(calls, 2, "同步进行中收到的强制同步会在结束后补跑一次");
+});
 test("ambiguous SMTP never retries automatically; authentication rejection is definite", async (t) => {
   let attempts = 0; const { service, advance, transport } = await fixture(t, { send: async () => { attempts++; throw Object.assign(new Error("socket closed after DATA"), { code: "ECONNRESET" }); } });
   const key = await queued(service); advance(11000); await service.tick(); await service.tick(); assert.equal(attempts, 1); assert.equal(service.store.get("drafts", key).status, "uncertain");

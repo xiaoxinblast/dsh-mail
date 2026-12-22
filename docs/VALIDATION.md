@@ -1,5 +1,14 @@
 # 验收记录
 
+## 0.1.50 修复发送后不自动同步与点击未读不变已读（2026-12-22）
+
+- 只读核对本机邮件库副本（不记录、不提交正文）：最近一次发送（16:36）有发送记录，但发送完成时没有自动同步；账号 `lastSyncedAt` 落在用户手动点同步之后。读代码确认 `deliver` 保存已发送副本后没有调用 `scheduleSync`，定时同步要等下一轮才来。日常桌面 profile 里安装的 dsh-mail 仍是 0.1.48（本次只更新源码与构建并推送，不改日常安装）。
+- 自动同步：发送/回复在 `deliver` 成功后为对应账号安排一次同步（`scheduleSync(account, true)`）；`scheduleSync` 新增排队——正在同步时收到的强制同步会在本次结束后补跑一次。新增两项测试：发送成功后自动同步；同步中再请求会排队重跑。
+- 点击已读：原来自动已读只在 Reader 挂载后的 effect 里触发，`initialSeen` 用 `localRead.has()`（不看到期时间），过期后残留的「临时已读」会让阅读区误以为邮件已读而跳过提交；定时刷新又会在 `document.visibilityState` 为 hidden 时停。现在点击未读行时立即按已读显示并提交 `messages.action read`（仍遵守「打开邮件时自动标为已读」和延迟设置），`initialSeen` 按到期时间判断，页面可见时轮询不再依赖 `document.visibilityState`；阅读区原有的自动已读保留作为其它入口的兜底，并在提交后加快刷新。
+- 未读样式：未读行新增「未读」文字标签与淡色底纹（`color-mix`，跟随主题），保留原来的加粗加深、圆点；已读行没有这些标记。明暗主题和 390px 窄屏已查看截图，无溢出。
+- 新增 `scripts/verify-send-sync-read-ui.mjs` 6 组检查全过（页面错误 0，SMTP 调用 1 次）：浅色宽屏的未读标签/底色/字重；关闭自动已读后点击仍保持未读；点击未读立即变已读（服务器随后 `seen=true`）；回复发送后自动同步、已发送列表出现新邮件（未点「同步邮箱」）；深色主题；390px 窄屏无横向溢出。
+- 回归：`verify-read-feedback-ui.mjs`、`verify-compose-fixes-ui.mjs`、`verify-quote-inline-ui.mjs`、`verify-mail-experience-ui.mjs`、`verify-mail-review-ui.mjs`、`verify-mail-open-preview-ui.mjs`、`verify-send-confirm-ui.mjs` 全部通过，页面错误 0。完整 159 项测试通过（157 通过、0 失败、2 项环境检查跳过）；`npm run build`、`npm run check`、`git diff --check` 通过；版本与锁文件均为 0.1.50。
+
 ## 0.1.49 修复回复预览段尾空行消失与已发送后的残留发送预览（2026-12-22）
 
 - 复现（只读核对本机邮件库副本，只记录结构与时间，不记录、不提交正文）：最近一次回复在「よろしくお願いいたします。」后换行再写署名，预览快照里这一段是 `<p>…<br></p><p>李源</p>`；预览把它转成 `<div>` 后段尾的 `<br>` 不占行，空行消失。用真实 React 界面复现同一路径：正文输入「第一行」→ Shift+Enter → Enter →「第二行」，保存的 HTML 是 `<p>第一行<br></p><p>第二行</p>`，预览里两个 DIV 相邻（各 23.8px），没有空行。同一邮件库还显示最近一次发送对应 1 条 confirmed 预览和 3 条未作废的 pending 发送预览，另有 2 条 12 月 17/18 日遗留的已过期 pending 预览；界面「待确认」因此能点出多条同一封已发邮件的发送预览。
